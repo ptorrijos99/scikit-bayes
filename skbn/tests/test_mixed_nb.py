@@ -3,13 +3,15 @@
 # Authors: scikit-bayes developers
 # SPDX-License-Identifier: BSD-3-Clause
 
+import tracemalloc
 import warnings
 
+import numba as nb
 import numpy as np
 import pytest
 from sklearn.naive_bayes import BernoulliNB, CategoricalNB, GaussianNB
 
-from skbn.mixed_nb import MixedNB
+from skbn.mixed_nb import MixedNB, WeightedNB
 
 # The check_estimator() function is a rigorous test suite that ensures
 # full compatibility with scikit-learn's API. Initially, it is marked
@@ -120,5 +122,94 @@ def test_predict_on_a_dataframe_does_not_warn_about_feature_names():
     y = rng.integers(0, 2, 30)
     model = MixedNB().fit(X, y)
     with warnings.catch_warnings():
-        warnings.simplefilter("error")
+        if not nb.config.DISABLE_JIT:  # Compiled code does not warn
+            warnings.simplefilter("error")
         model.predict(X)
+
+
+# Class 0 never has the first attribute at 1, so without smoothing its
+# estimate is a zero probability. By hand, P(x_0 = 0) is 1 and 1/4 and
+# P(x_1 = 0) is 1/2 in both classes, so the posterior of (0, 0) is 4 to 1
+X_ZERO = np.array([[0, 0], [0, 1], [0, 0], [0, 1], [1, 0], [1, 1], [0, 1], [1, 0]])
+Y_ZERO = np.array([0, 0, 0, 0, 1, 1, 1, 1])
+
+
+@pytest.mark.parametrize("model", [MixedNB, WeightedNB])
+def test_bernoulli_features_without_smoothing(model):
+    # The posterior of WeightedNB is that of its generative model when a
+    # large penalty holds the weights at 1
+    params = {"l2_reg": 1e12} if model is WeightedNB else {}
+    with warnings.catch_warnings():
+        if not nb.config.DISABLE_JIT:  # Compiled code does not warn
+            warnings.simplefilter("error")
+        # threadpoolctl's, in an environment with two OpenMP libraries
+        warnings.filterwarnings("ignore", message="(?s).*OpenMP")
+        clf = model(alpha=0, **params).fit(X_ZERO, Y_ZERO)
+        proba = clf.predict_proba([[0, 0], [1, 0], [1, 1]])
+    np.testing.assert_allclose(proba, [[0.8, 0.2], [0, 1], [0, 1]], atol=1e-6)
+
+
+def test_prediction_of_a_sample_does_not_depend_on_the_batch():
+    # A missing value elsewhere in the batch must not change the prediction
+    clf = MixedNB(alpha=0).fit(X_ZERO, Y_ZERO)
+    batch = np.vstack([X_ZERO, [[np.nan, 0]]])
+    np.testing.assert_array_equal(
+        clf.predict_proba(batch)[:-1], clf.predict_proba(X_ZERO)
+    )
+
+
+def test_zero_probabilities_are_counted_not_merged():
+    # Both classes give the sample probability 0, class 0 through two
+    # attributes and class 1 through one: class 1 is the likelier, as in
+    # WeightedNB with weights 1 and in AnDE(n_dependence=0)
+    X = np.array([[0, 0, 0], [0, 0, 0], [0, 0, 1], [1, 1, 0], [1, 1, 0], [1, 1, 0]])
+    y = np.array([0, 0, 0, 1, 1, 1])
+    clf = MixedNB(alpha=0).fit(X, y)
+    np.testing.assert_allclose(clf.predict_proba([[1, 1, 1]]), [[0, 1]], atol=1e-12)
+
+
+def test_far_values_do_not_overflow():
+    X = np.array([[0.1, 1.2], [0.4, 0.9], [2.3, 3.1], [2.8, 3.5]])
+    clf = MixedNB().fit(X, [0, 0, 1, 1])
+    with warnings.catch_warnings():
+        if not nb.config.DISABLE_JIT:  # Compiled code does not warn
+            warnings.simplefilter("error")
+        proba = clf.predict_proba([[1e200, 1.0], [-1e200, 3.3]])
+    np.testing.assert_allclose(proba, [[1, 0], [0, 1]], atol=1e-12)
+
+
+def _peak_memory(func):
+    tracemalloc.start()
+    func()
+    peak = tracemalloc.get_traced_memory()[1]
+    tracemalloc.stop()
+    return peak
+
+
+@pytest.mark.skipif(
+    nb.config.DISABLE_JIT, reason="Too many samples for kernels run as Python"
+)
+def test_mixed_nb_predicts_in_blocks_of_rows():
+    # The array of every sample, class and attribute would take 192 MB
+    rng = np.random.default_rng(0)
+    y = rng.integers(0, 10, 60_000)
+    X = rng.normal(size=(len(y), 40)) + y[:, None]
+    clf = MixedNB().fit(X[:1000], y[:1000])
+    clf.predict_proba(X[:10])
+    assert _peak_memory(lambda: clf.predict_proba(X)) < 80e6
+
+
+@pytest.mark.skipif(
+    nb.config.DISABLE_JIT, reason="Too many samples for kernels run as Python"
+)
+def test_weighted_nb_fit_holds_one_array_of_terms():
+    # Every sample, class and attribute (and the prior): 60 MB in float64
+    rng = np.random.default_rng(0)
+    n, d, n_classes = 30_000, 24, 10
+    y = rng.integers(0, n_classes, n)
+    X = rng.normal(size=(n, d)) + y[:, None]
+    WeightedNB(max_iter=1000).fit(X[:200, :2], y[:200])
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")  # Stopped after one iteration
+        peak = _peak_memory(lambda: WeightedNB(max_iter=1).fit(X, y))
+    assert peak < 1.6 * 8 * n * n_classes * (d + 1)

@@ -2,6 +2,38 @@
 
 All notable changes to scikit-bayes are listed here. The project follows [semantic versioning](https://semver.org/).
 
+## Unreleased
+
+Two wrong results are fixed, and prediction takes less time and memory in most models. Outside the cases listed under Changed and Fixed the predictions are those of 1.5.0 (to rounding), and models pickled with 1.5.0 still load and predict.
+
+### Changed
+
+- `MixedNB` clamps every zero probability to a very low log-likelihood, as the other models do, instead of the sum of the attributes. It only matters with `alpha=0`: when all the classes give a sample probability zero, the one with the fewest impossible attributes wins, where the posterior used to be uniform or undefined.
+
+### Performance
+
+Median of five runs of each version, alternated on the same machine with one thread unless said otherwise, on synthetic data: 60 000 samples, 30 attributes and 5 classes unless another size is given.
+
+- Prediction with `AnDE` is 2.2 times faster with continuous attributes (4.4 to 2.0 s) and 2.9 times with categorical ones (2.8 to 1.0 s). With `n_dependence=2` it goes from 45 to 18 s.
+- Prediction with `GaussianAnJE` is 4.3 times faster (7.7 to 1.8 s), since it no longer computes every factor apart.
+- Prediction with `TAN`, `KDB` and their weighted versions is between 1.5 and 2.9 times faster, and with `WeightedAnDE` and `GaussianALR` between 1.2 and 2 times.
+- `MixedNB` predicts between 1.6 and 4 times faster and no longer holds an array with every sample, class and attribute: with continuous attributes the memory it adds goes from 227 to 6 MB, and with 2 000 samples and 5 000 attributes it added 1.2 GB.
+- The objective of the discriminative weights is evaluated in a single pass over the samples. `WeightedNB` fits 2 times faster (and with continuous attributes in 99 MB instead of 347), `WeightedTAN` and `WeightedKDB` 1.45 times. With 8 000 samples and 15 attributes `WeightedAnDE` fits 1.7 times faster with component weights, 1.3 with factor weights and 3 with modular factor weights (5.9 to 1.9 s for 20 iterations).
+- `n_jobs` also applies to that objective, which ran in one thread, and the weights are the same whatever its value. With 8 threads the hybrid models fit between 2.5 and 6 times faster than 1.5.0 with as many. `ALR` already used them and takes the same time.
+- Columns of strings are encoded faster: with 30 of them `MixedNB` fits 4.2 times faster (2.1 to 0.5 s) and predicts 3.3 times faster.
+- The first use of a model after installing takes longer, since there is more code to compile: about 2 s for most, and 9 s for `WeightedAnDE` (36 instead of 27 s).
+
+### Fixed
+
+- `MixedNB` with `alpha=0` gave wrong posteriors when a Bernoulli attribute had probability zero or one in a class, and the prediction of a sample could depend on whether another sample of the batch had a missing value.
+- `WeightedAnDE(weight_scope="factor", modular=True)` read and wrote outside its arrays when the training data had missing values: the weight that the missing cells share was not among those of the component being fitted. The fit ended in a `ZeroDivisionError` or in meaningless weights. Models of this kind fitted with 1.5.0 on data with missing values should be fitted again; those fitted on complete data are not affected.
+- The posteriors of samples very far from the training data add up to one. When all the class scores were near the clamped zero, the normalisation lost all but six decimals.
+- `alpha=0` and values whose square overflows no longer give NumPy warnings at prediction.
+
+### Documentation
+
+- The documentation of `TAN` says that the predictions depend on `root` (and so, by default, on which column comes first).
+
 ## 1.5.0 (2026-11-27)
 
 A new model, `WeightedNB`, and every classifier now takes missing values and `sample_weight` without a pipeline around it. On complete data without weights the predictions are those of 1.4.0 (to rounding), and models pickled with 1.4.0 still load and predict.

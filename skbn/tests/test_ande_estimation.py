@@ -11,8 +11,10 @@ import pytest
 from scipy.sparse import csr_matrix
 from scipy.special import logsumexp
 from sklearn.base import clone
+from sklearn.exceptions import ConvergenceWarning
 
 from skbn import AnDE, GaussianALR, GaussianAnJE, MixedNB, WeightedAnDE
+from skbn._core import _n_pieces
 
 from ._gradient import assert_gradient
 
@@ -319,7 +321,7 @@ def test_samples_without_active_component_are_left_out_of_the_fit(mixed_data):
         -0.2, 0.2, size=model.n_weights_
     )
     nll, grad = model._nll_and_grad(theta, design, Y)
-    scores = model._scores(theta, design)[0]
+    scores = model._scores(theta, design)
     log_prob = scores - logsumexp(scores, axis=1, keepdims=True)
     np.testing.assert_allclose(nll, -np.sum(log_prob[kept] * Y[kept]))
     assert_gradient(lambda t: model._nll_and_grad(t, design, Y)[0], theta, grad)
@@ -377,7 +379,8 @@ def _array_objective(model, theta, design, Y):
     du = dscores[:, :, None] * weight
     if q is not None:
         du -= q * du.sum(axis=1, keepdims=True)
-    return -np.sum(log_prob * Y), _operator(design, theta.size).T @ du.ravel()
+    grad = _operator(design, theta.size).T @ du.ravel()
+    return scores, -np.sum(log_prob * Y), grad
 
 
 @pytest.mark.parametrize("scope", SCOPES)
@@ -390,7 +393,8 @@ def _array_objective(model, theta, design, Y):
 def test_compiled_objective_equals_its_array_form(
     mixed_data, scope, level, min_count, mean, average
 ):
-    # The kernels take the operations of the array form in the same order
+    # The kernels take the operations of the array form in the same order, so
+    # the scores of the geometric pool, sums of products, have the same bits
     X, y = mixed_data
     model = WeightedAnDE(
         n_dependence=1,
@@ -408,21 +412,22 @@ def test_compiled_objective_equals_its_array_form(
     rng = np.random.RandomState(2)
     theta = model.coef_theta_ + rng.uniform(-0.3, 0.3, size=model.n_weights_)
     nll, grad = model._nll_and_grad(theta, design, Y)
-    expected_nll, expected_grad = _array_objective(model, theta, design, Y)
+    expected_scores, expected_nll, expected_grad = _array_objective(
+        model, theta, design, Y
+    )
+    scores = model._scores(theta, design)
     if mean == "geometric" and platform.machine().lower() in ("x86_64", "amd64"):
-        assert nll == expected_nll
-        np.testing.assert_array_equal(grad, expected_grad)
-    elif mean == "geometric":
-        # On ARM, SciPy's compiled sparse product fuses each product and sum
-        # into one rounding (FMA), the kernels round twice: equal to rounding
-        np.testing.assert_allclose(nll, expected_nll, rtol=1e-13)
-        np.testing.assert_allclose(grad, expected_grad, rtol=1e-11, atol=1e-11)
+        np.testing.assert_array_equal(scores, expected_scores)
     else:
-        # The kernels follow SciPy's logsumexp from 1.15 on and take exp from
-        # the compiler's math library, NumPy from its own: equal here, but
-        # not on every SciPy version and CPU
-        np.testing.assert_allclose(nll, expected_nll, rtol=1e-13)
-        np.testing.assert_allclose(grad, expected_grad, rtol=1e-11, atol=1e-11)
+        # On ARM, SciPy's compiled sparse product fuses each product and sum
+        # into one rounding (FMA), the kernels round twice. The arithmetic
+        # pool follows SciPy's logsumexp from 1.15 on, and takes exp from the
+        # compiler's math library, NumPy from its own. A score can be the small
+        # difference of larger terms, hence the absolute tolerance
+        np.testing.assert_allclose(scores, expected_scores, rtol=1e-13, atol=1e-12)
+    # The softmax of the scores takes exp from the compiler's math library too
+    np.testing.assert_allclose(nll, expected_nll, rtol=1e-13)
+    np.testing.assert_allclose(grad, expected_grad, rtol=1e-11, atol=1e-11)
 
 
 @pytest.mark.parametrize("scope", SCOPES)
@@ -454,8 +459,8 @@ def test_component_gradient_matches_finite_differences(mixed_data, mean):
     design, Y = _training_design(model, X, y)
     lo, hi = model._component_bounds[1], model._component_bounds[2]
     rows = design.active[:, 1]
-    sub = design.component(1, rows, lo)
-    theta = np.random.RandomState(2).uniform(0.7, 1.3, size=hi - lo)
+    sub = design.component(1, rows, lo, hi)
+    theta = np.random.RandomState(2).uniform(0.7, 1.3, size=hi - lo + 1)
     _, grad = model._nll_and_grad(theta, sub, Y[rows])
     assert_gradient(lambda t: model._nll_and_grad(t, sub, Y[rows])[0], theta, grad)
 
@@ -583,3 +588,21 @@ def test_invalid_n_dependence_raises(Estimator, n_dependence):
     y = np.array([0, 1, 1, 0])
     with pytest.raises(ValueError, match="n_dependence"):
         Estimator(n_dependence=n_dependence).fit(X, y)
+
+
+@pytest.mark.parametrize("modular", [False, True])
+@pytest.mark.parametrize("mean", ["geometric", "arithmetic"])
+def test_threads_give_the_same_weights(mean, modular):
+    # Enough samples for the objective to be split among the threads
+    rng = np.random.RandomState(0)
+    y = rng.randint(0, 3, size=4000)
+    X = (rng.randint(0, 4, size=(4000, 6)) + y[:, None] * (rng.rand(4000, 6) < 0.3)) % 4
+    params = dict(
+        mean=mean, modular=modular, weight_scope="factor", max_iter=5, tol=1e-12
+    )
+    with pytest.warns(ConvergenceWarning):
+        serial = WeightedAnDE(**params, n_jobs=1).fit(X, y)
+        threaded = WeightedAnDE(**params, n_jobs=2).fit(X, y)
+    design, _ = serial._design(X)
+    assert _n_pieces(4000, design.index.size * 3, serial.n_weights_) > 1
+    np.testing.assert_array_equal(threaded.learned_weights_, serial.learned_weights_)

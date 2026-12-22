@@ -20,6 +20,7 @@ from ._runtime import (
     _find,
     _gaussian_ll,
     _Kernel,
+    _position_map,
 )
 from ._states import (
     _DENSE_CELLS_PER_ROW,
@@ -444,6 +445,10 @@ def conditional_scores(inputs, tables, n_classes, per_factor):
             o = state_off[m]
             lo_cell, hi_cell = cell_off[m], cell_off[m + 1]
             col = 1 + m if per_factor else 0
+            combos, off = n_combos[m], disc_off[m]
+            state_of = _position_map(
+                state_keys, o, state_off[m + 1], n_classes * combos, hi - lo
+            )
             for r in range(lo, hi):
                 key = 0
                 unseen = False
@@ -452,24 +457,25 @@ def conditional_scores(inputs, tables, n_classes, per_factor):
                     key += pcodes[r, p] * strides[m, q]
                     unseen |= punseen[r, p]
                 for c in range(n_classes):
-                    s = -1
-                    if not unseen:
-                        s = _find(
-                            state_keys, o, state_off[m + 1], c * n_combos[m] + key
-                        )
+                    if unseen:
+                        s = -1
+                    elif state_of.shape[0]:
+                        s = state_of[c * combos + key]
+                    else:
+                        s = _find(state_keys, o, state_off[m + 1], c * combos + key)
                     if s < 0:
                         out[r, c, col] += uninf[r, j]
                     elif kind[j] == DISCRETE:
                         code = codes[r, j]
                         cell = (s - o) * cards[j] + code
                         if code >= 0 and hi_cell == lo_cell:
-                            out[r, c, col] += disc[disc_off[m] + cell]
+                            out[r, c, col] += disc[off + cell]
                         elif code >= 0:
                             t = _find(cell_keys, lo_cell, hi_cell, cell)
                             if t < 0:
                                 out[r, c, col] += cell_unseen[s]
                             else:
-                                out[r, c, col] += disc[disc_off[m] + t - lo_cell]
+                                out[r, c, col] += disc[off + t - lo_cell]
                     elif kind[j] == GAUSSIAN:
                         out[r, c, col] += _gaussian_ll(
                             xg[r, gidx[j]], mean[s], var[s], logn[s]

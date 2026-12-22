@@ -43,7 +43,6 @@ from operator import attrgetter
 from typing import NamedTuple, Optional
 
 import numpy as np
-from scipy.special import logsumexp
 from sklearn.base import _fit_context
 from sklearn.utils import Bunch
 from sklearn.utils._param_validation import Interval, StrOptions
@@ -57,6 +56,7 @@ from ._core import (
     _feature_name,
     _fit_weights,
     _fold_padding,
+    _n_pieces,
     _pad_last,
     _resolve_feature,
     _row_chunks,
@@ -67,10 +67,9 @@ from ._core import (
 )
 from ._kernels import (
     _threads,
-    _weighted_arithmetic_gradient,
     _weighted_arithmetic_scores,
-    _weighted_geometric_gradient,
     _weighted_geometric_scores,
+    _weighted_objective,
     component_scores,
 )
 
@@ -369,15 +368,16 @@ class _Design(NamedTuple):
     intercept: Optional[np.ndarray]  # (n_samples, n_classes, n_models)
     active: np.ndarray  # (n_samples, n_models): takes part in the prediction
 
-    def component(self, m_idx, mask, lo):
-        """Component ``m_idx`` alone, on the samples in ``mask`` and with its
-        weights, which start at ``lo``."""
+    def component(self, m_idx, mask, lo, hi):
+        """Component ``m_idx`` alone, on the samples in ``mask``, with its
+        weights ``lo:hi`` followed by that of the unseen keys, which the
+        missing values of the training data have too."""
 
         def own(a):  # Its slice of an array with the models on the third axis
             return None if a is None else a[:, :, m_idx][mask][:, :, None]
 
         return _Design(
-            self.index[:, m_idx][mask][:, None] - lo,
+            np.minimum(self.index[:, m_idx][mask][:, None], hi) - lo,
             self.class_step,
             own(self.values),
             own(self.intercept),
@@ -480,8 +480,8 @@ class WeightedAnDE(AnDE):
         probabilities of the generative model.
 
     n_jobs : int, default=None
-        Number of threads used to count and evaluate the SPnDEs; the
-        weights are optimized in a single thread.
+        Number of threads used to count and evaluate the SPnDEs and to
+        evaluate the objective of the weights, which do not depend on it.
         ``None`` means 1 unless in a :obj:`joblib.parallel_backend` context.
         ``-1`` means using all processors.
 
@@ -873,9 +873,16 @@ class WeightedAnDE(AnDE):
         share the last weight, whatever the class."""
         if not len(self._base_keys):
             return np.full(keys.shape, self._n_seen, dtype=np.int64)
+        per_key = len(self.classes_) if self._class_step else 1
+        largest = self._base_keys[-1]
+        if largest < 2 * keys.size:
+            # A table from keys to weights; key -1 and those above the largest
+            # one read its last entry
+            table = np.full(largest + 2, self._n_seen, dtype=np.int64)
+            table[self._base_keys] = np.arange(len(self._base_keys)) * per_key
+            return table[np.minimum(keys, largest + 1)]
         last = len(self._base_keys) - 1
         pos = np.minimum(np.searchsorted(self._base_keys, keys), last)
-        per_key = len(self.classes_) if self._class_step else 1
         return np.where(
             (keys >= 0) & (self._base_keys[pos] == keys), pos * per_key, self._n_seen
         )
@@ -922,9 +929,27 @@ class WeightedAnDE(AnDE):
         return design, nb_jll
 
     # --- Objective ----------------------------------------------------------
+    def _sums_components(self, design):
+        """Whether the pool is a sum of the component scores: that of the
+        geometric mean, and any pool of a single component (as the modular
+        weights are fitted), whose posterior is the same."""
+        return self._mean == "geometric" or design.active.shape[1] == 1
+
+    def _kernel_args(self, theta, design):
+        """The arguments that the compiled scores and objective share."""
+        intercept = design.intercept
+        if intercept is None:
+            intercept = np.zeros((0, 0, 0))
+        n_extra = design.class_step * (len(self.classes_) - 1)
+        return (
+            *design.kernel_args(),
+            _pad_last(theta, n_extra),
+            intercept,
+            design.active,
+        )
+
     def _scores(self, theta, design):
-        """Pooled scores of the samples of ``design``, shape (n, C), and, for
-        the arithmetic pool, the component scores the gradient reuses.
+        """Pooled scores of the samples of ``design``, shape (n, C).
 
         The geometric pool is ``sum_m share[i, m] * u[i, c, m]`` over the
         active components, the arithmetic one ``log sum_m exp(u[i, c, m])``
@@ -932,49 +957,25 @@ class WeightedAnDE(AnDE):
         ``u`` as in :class:`_Design`. Samples without an active component
         score 0 for every class; they do not depend on the weights and are
         predicted by the NB fallback. Compiled kernels compute them sample by
-        sample, without arrays of every sample, class and component but ``u``
-        for the arithmetic pool, with the operations of a sparse product,
-        NumPy's sums and SciPy's ``logsumexp`` (from SciPy 1.15) in the same
-        order.
+        sample, without arrays of every sample, class and component, with the
+        operations of a sparse product, NumPy's sums and SciPy's
+        ``logsumexp`` (from SciPy 1.15) in the same order.
         """
-        n_classes = len(self.classes_)
-        intercept = design.intercept
-        if intercept is None:
-            intercept = np.zeros((0, 0, 0))
-        args = (
-            *design.kernel_args(),
-            _pad_last(theta, design.class_step * (n_classes - 1)),
-            intercept,
-            design.active,
-            n_classes,
-        )
-        if self._mean == "geometric":
-            return _weighted_geometric_scores(*args), None
+        args = (*self._kernel_args(theta, design), len(self.classes_))
+        if self._sums_components(design):
+            return _weighted_geometric_scores(*args)
         return _weighted_arithmetic_scores(*args, self._pools_posteriors)
 
     def _nll_and_grad(self, theta, design, Y):
         """Conditional negative log-likelihood and its gradient. Rows of ``Y``
         set to zero leave their samples out of the objective."""
-        scores, terms = self._scores(theta, design)
-        log_prob = scores - logsumexp(scores, axis=1, keepdims=True)
-        with np.errstate(invalid="ignore"):
-            nll = -np.sum(np.where(Y > 0, log_prob * Y, 0.0))
-        dscores = np.exp(log_prob) * Y.sum(axis=1, keepdims=True) - Y
-        n_classes = len(self.classes_)
-        n_padded = theta.size + design.class_step * (n_classes - 1)
-        args = design.kernel_args()
-        if self._mean == "geometric":
-            grad = _weighted_geometric_gradient(*args, dscores, design.active, n_padded)
-        else:
-            grad = _weighted_arithmetic_gradient(
-                *args,
-                terms,
-                design.active,
-                scores,
-                dscores,
-                self._pools_posteriors,
-                n_padded,
-            )
+        nll, grad = _weighted_objective(
+            *self._kernel_args(theta, design),
+            Y,
+            self._sums_components(design),
+            self._pools_posteriors,
+            _n_pieces(len(Y), design.index.size * Y.shape[1], theta.size),
+        )
         return nll, _fold_padding(grad, theta.size)
 
     def _optimize(self, theta, design, Y):
@@ -983,17 +984,18 @@ class WeightedAnDE(AnDE):
             if self._weight_scope == "component" and self._mean == "geometric"
             else None
         )
-        theta, n_iter, converged = _fit_weights(
-            lambda t: self._nll_and_grad(t, design, Y),
-            theta,
-            self.l2_reg,
-            self.max_iter,
-            log_space=self._offset,
-            bounds=bounds,
-            tol=self.tol,
-            gtol=self._gtol,
-            maxcor=self._maxcor,
-        )
+        with _threads(self.n_jobs):
+            theta, n_iter, converged = _fit_weights(
+                lambda t: self._nll_and_grad(t, design, Y),
+                theta,
+                self.l2_reg,
+                self.max_iter,
+                log_space=self._offset,
+                bounds=bounds,
+                tol=self.tol,
+                gtol=self._gtol,
+                maxcor=self._maxcor,
+            )
         self.n_iter_ += n_iter
         self._n_problems += 1
         self._n_failed += not converged
@@ -1071,8 +1073,10 @@ class WeightedAnDE(AnDE):
                 rows = design.active[:, m_idx]
                 if rows.any():
                     theta[lo:hi] = self._optimize(
-                        theta[lo:hi], design.component(m_idx, rows, lo), Y[rows]
-                    )
+                        np.append(theta[lo:hi], theta[-1]),
+                        design.component(m_idx, rows, int(lo), int(hi)),
+                        Y[rows],
+                    )[:-1]
 
         _warn_not_converged(self._n_failed, self._n_problems, self.max_iter)
         self.coef_theta_ = theta
@@ -1103,7 +1107,7 @@ class WeightedAnDE(AnDE):
         out = np.empty((X.shape[0], n_classes))
         for rows in _row_chunks(X.shape[0], n_classes * n_models * n_terms):
             design, nb_jll = self._design(X[rows])
-            scores = self._scores(self.coef_theta_, design)[0]
+            scores = self._scores(self.coef_theta_, design)
             fallback = ~design.active.any(axis=1)
             scores[fallback] = nb_jll[fallback]
             out[rows] = self._normalize(scores)

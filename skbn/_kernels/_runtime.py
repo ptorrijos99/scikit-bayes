@@ -59,16 +59,25 @@ def _threads(n_jobs):
         _state.parallel = previous[1]
 
 
+# Options of the functions that only other kernels call. Without the wrappers
+# for Python and C those that take the tables of a model, tuples of dozens of
+# arrays, compile in about half of the time
+_INTERNAL = {"cache": True, "no_cpython_wrapper": True, "no_cfunc_wrapper": True}
+
+
 class _Kernel:
     """A kernel compiled serially, and with ``parallel=True`` only the first
     time it runs with more than one thread: the parallel version takes two to
     five times longer to compile, a cost single-threaded use does not pay.
-    Both versions are cached on disk."""
+    Both versions are cached on disk. A division by zero gives what it gives
+    in NumPy, instead of a check of every divisor."""
+
+    _OPTIONS = {"cache": True, "error_model": "numpy"}
 
     def __init__(self, func):
         functools.update_wrapper(self, func)
         self._func = func
-        self._serial = nb.njit(cache=True)(func)
+        self._serial = nb.njit(**self._OPTIONS)(func)
         self._parallel = None
 
     def __call__(self, *args):
@@ -81,7 +90,7 @@ class _Kernel:
                 func.__code__, func.__globals__, func.__name__ + "_parallel"
             )
             twin.__qualname__ = func.__qualname__ + "_parallel"
-            self._parallel = nb.njit(parallel=True, cache=True)(twin)
+            self._parallel = nb.njit(parallel=True, **self._OPTIONS)(twin)
         return self._parallel(*args)
 
 
@@ -110,6 +119,19 @@ def _find(keys, lo, hi, key):
     return -1
 
 
+@nb.njit(cache=True)
+def _position_map(keys, lo, hi, size, n_lookups):
+    """Position of every key of ``[0, size)`` in ``keys[lo:hi]``, -1 for the
+    absent ones; or an empty array when ``n_lookups`` searches with
+    :func:`_find` cost less than filling it."""
+    if size > 8 * n_lookups + 64:
+        return np.empty(0, dtype=np.int64)
+    position = np.full(size, -1, dtype=np.int64)
+    for s in range(lo, hi):
+        position[keys[s]] = s
+    return position
+
+
 @nb.njit(cache=True, inline="always")
 def _gaussian_ll(x, mean, var, logn):
     """Gaussian log-density, clamped as ``np.nan_to_num``; ``logn`` is
@@ -119,6 +141,15 @@ def _gaussian_ll(x, mean, var, logn):
         return 0.0
     diff = x - mean
     return _clamp(-0.5 * (diff * diff / var + logn))
+
+
+@nb.njit(cache=True, inline="always")
+def _gaussian_ll_inverse(x, mean, inverse, logn):
+    """:func:`_gaussian_ll` given the inverse of the variance."""
+    if x != x:
+        return 0.0
+    diff = x - mean
+    return _clamp(-0.5 * (diff * diff * inverse + logn))
 
 
 @nb.njit(cache=True)

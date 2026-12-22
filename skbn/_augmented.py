@@ -17,7 +17,6 @@ structures are chosen, the generative fit and evaluation of the network
 from numbers import Integral, Real
 
 import numpy as np
-from scipy.special import logsumexp
 from sklearn.base import BaseEstimator, ClassifierMixin, _fit_context
 from sklearn.utils import Bunch
 from sklearn.utils._param_validation import Interval
@@ -35,6 +34,7 @@ from ._core import (
     _fold_padding,
     _format_dot,
     _LabelInputMixin,
+    _n_pieces,
     _pad_last,
     _resolve_feature,
     _row_chunks,
@@ -50,9 +50,10 @@ from ._kernels import (
     IGNORED,
     LOG_ZERO,
     ConditionalTables,
+    _log_softmax,
     _threads,
-    _weighted_geometric_gradient,
     _weighted_geometric_scores,
+    _weighted_objective,
     conditional_mutual_info,
     conditional_scores,
     count_conditionals,
@@ -557,9 +558,7 @@ class _BaseAugmentedNB(
         C : array-like of shape (n_samples, n_classes)
             Returns the log-probability of the samples for each class.
         """
-        jll = self._joint_log_likelihood(X)
-        log_prob = jll - logsumexp(jll, axis=1, keepdims=True)
-        return np.nan_to_num(log_prob, nan=-np.log(jll.shape[1]))
+        return _log_softmax(self._joint_log_likelihood(X))
 
     def predict_proba(self, X):
         """
@@ -652,13 +651,14 @@ class _WeightedAugmentedNB:
         Y = np.eye(len(self.classes_))[y_idx]
         if sw is not None:
             Y = Y * sw[:, None]
-        weights, self.n_iter_, converged = _fit_weights(
-            lambda w: self._nll_and_grad(w, terms, index, Y),
-            np.ones(self.n_weights_),
-            self.l2_reg,
-            self.max_iter,
-            tol=self.tol,
-        )
+        with _threads(self.n_jobs):
+            weights, self.n_iter_, converged = _fit_weights(
+                lambda w: self._nll_and_grad(w, terms, index, Y),
+                np.ones(self.n_weights_),
+                self.l2_reg,
+                self.max_iter,
+                tol=self.tol,
+            )
         _warn_not_converged(not converged, 1, self.max_iter)
         self.learned_weights_ = weights
         return self
@@ -845,45 +845,36 @@ class _WeightedAugmentedNB:
             )
         return terms, index
 
-    def _kernel_args(self, terms, index):
+    def _kernel_args(self, weights, terms, index):
         """The design of :func:`_weighted_geometric_scores` with one
-        component: the index, the class step, the values and the number of
-        terms."""
+        component, and its weights."""
+        n_samples, n_classes, n_terms = terms.shape
+        class_step = int(self._class_weights > 1)
         return (
             index.ravel(),
-            int(self._class_weights > 1),
+            class_step,
             terms.ravel(),
-            terms.shape[2],
+            n_terms,
+            _pad_last(weights, class_step * (n_classes - 1)),
+            np.zeros((0, 0, 0)),
+            np.ones((n_samples, 1), dtype=bool),
         )
 
     def _scores(self, weights, terms, index):
         """``sum_t w_t log theta_t`` for every sample and class."""
-        n_samples, n_classes, _ = terms.shape
-        args = self._kernel_args(terms, index)
-        return _weighted_geometric_scores(
-            *args,
-            _pad_last(weights, args[1] * (n_classes - 1)),
-            np.zeros((0, 0, 0)),
-            np.ones((n_samples, 1), dtype=bool),
-            n_classes,
-        )
+        args = self._kernel_args(weights, terms, index)
+        return _weighted_geometric_scores(*args, terms.shape[1])
 
     def _nll_and_grad(self, weights, terms, index, Y):
         """Conditional negative log-likelihood of the one-hot targets ``Y``
         and its gradient with respect to the weights."""
-        scores = self._scores(weights, terms, index)
-        log_prob = scores - logsumexp(scores, axis=1, keepdims=True)
-        dscores = np.exp(log_prob) * Y.sum(axis=1, keepdims=True) - Y
-        n_samples, n_classes, _ = terms.shape
-        args = self._kernel_args(terms, index)
-        grad = _weighted_geometric_gradient(
-            *args,
-            dscores,
-            np.ones((n_samples, 1), dtype=bool),
-            weights.size + args[1] * (n_classes - 1),
+        nll, grad = _weighted_objective(
+            *self._kernel_args(weights, terms, index),
+            Y,
+            True,
+            False,
+            _n_pieces(len(Y), terms.size, weights.size),
         )
-        with np.errstate(invalid="ignore"):
-            nll = -np.sum(np.where(Y > 0, log_prob * Y, 0.0))
         return nll, _fold_padding(grad, weights.size)
 
     def _joint_log_likelihood(self, X):

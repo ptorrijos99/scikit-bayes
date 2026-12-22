@@ -33,6 +33,13 @@ CLASSIFIERS = [
     AnDE(n_dependence=1, strategy="mdlp", continuous_children="discretized"),
     WeightedAnDE(max_iter=20),
     WeightedAnDE(weight_scope="factor", weight_level=3, max_iter=20),
+    WeightedAnDE(
+        weight_scope="factor",
+        weight_level=4,
+        modular=True,
+        average="posterior",
+        max_iter=20,
+    ),
     AnJE(n_join=2),
     ALR(n_join=2, l2_reg=1.0, max_iter=20),
     GaussianAnJE(),
@@ -189,3 +196,23 @@ def test_anje_alpha_zero_with_missing_values():
     proba = AnJE(n_join=2, alpha=0.0).fit(X, y).predict_proba(X[:20])
     assert np.all(np.isfinite(proba))
     assert_allclose(proba.sum(axis=1), 1.0)
+
+
+@pytest.mark.parametrize("level", [2, 3, 4])
+def test_modular_factor_weights_stay_within_their_component(monkeypatch, level):
+    # The keys of missing values share one weight, stored after those of every
+    # component: fitted alone, a component must not look for it beyond its own
+    # weights (the compiled kernels do not check bounds, and read, and wrote
+    # to, whatever memory was there)
+    X, y = _mixed_with_nans()
+    nll_and_grad = WeightedAnDE._nll_and_grad
+
+    def checked(self, theta, design, Y):
+        assert 0 <= design.index.min() and design.index.max() < theta.size
+        return nll_and_grad(self, theta, design, Y)
+
+    monkeypatch.setattr(WeightedAnDE, "_nll_and_grad", checked)
+    model = WeightedAnDE(
+        weight_scope="factor", weight_level=level, modular=True, max_iter=20
+    ).fit(X, y)
+    assert model.learned_weights_[-1] == 1.0

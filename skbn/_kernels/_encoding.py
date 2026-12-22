@@ -1,9 +1,9 @@
 """Label encoding of integer attributes, and the per-class sufficient
-statistics of Naive Bayes.
+statistics and log-likelihoods of Naive Bayes.
 
 The profiles, ranges and codes of the input columns that the attribute
-encoder of :mod:`skbn._core` reads, and the Gaussian moments and categorical
-counts of :class:`~skbn.MixedNB`.
+encoder of :mod:`skbn._core` reads, and the Gaussian moments, the categorical
+counts and the log-likelihoods of :class:`~skbn.MixedNB`.
 """
 
 # Authors: scikit-bayes developers
@@ -11,6 +11,8 @@ counts of :class:`~skbn.MixedNB`.
 
 import numba as nb
 import numpy as np
+
+from ._runtime import _gaussian_ll, _gaussian_ll_inverse
 
 
 @nb.njit(cache=True)
@@ -179,3 +181,51 @@ def _categorical_counts(X, y, offsets, cards, size, sw):
             if v >= 0:
                 flat[offsets[j] + yr * cards[j] + v] += w
     return flat
+
+
+@nb.njit(cache=True, error_model="numpy")
+def _naive_bayes_scores(codes, voff, log_prob, xg, mean, var, logn, scores):
+    """Add to ``scores``, shape (n, n_classes), the log-likelihoods that
+    :func:`_naive_bayes_terms` gives apart. ``log_prob`` comes transposed,
+    shape (n_values, n_classes)."""
+    n_classes = scores.shape[1]
+    terms = np.empty(xg.shape[1])
+    inverse = 1.0 / var
+    for r in range(scores.shape[0]):
+        total = scores[r]
+        for k in range(codes.shape[1]):
+            v = codes[r, k]
+            if v >= 0:
+                row = np.uintp(voff[k] + v)
+                for c in range(n_classes):
+                    total[c] += log_prob[row, c]
+        if terms.shape[0]:
+            for c in range(n_classes):
+                for k in range(terms.shape[0]):
+                    terms[k] = _gaussian_ll_inverse(
+                        xg[r, k], mean[c, k], inverse[c, k], logn[c, k]
+                    )
+                for k in range(terms.shape[0]):
+                    total[c] += terms[k]
+
+
+@nb.njit(cache=True, error_model="numpy")
+def _naive_bayes_terms(
+    codes, voff, log_prob, columns, xg, mean, var, logn, gauss_columns, terms
+):
+    """Fill ``terms[r, c, t]``, the log-likelihood that class ``c`` gives to
+    every attribute of the samples: term ``columns[k]`` for the discrete
+    attribute ``k`` of value ``v = codes[r, k]``, ``log_prob[c, voff[k] + v]``
+    (0 when ``v`` is -1, a missing or unseen value), and ``gauss_columns[k]``
+    for the ``k``-th column of ``xg``. ``log_prob`` comes clamped as
+    ``np.nan_to_num``, and so are the Gaussian log-densities."""
+    for r in range(terms.shape[0]):
+        for c in range(terms.shape[1]):
+            row = terms[r, c]
+            for k in range(columns.shape[0]):
+                v = codes[r, k]
+                row[columns[k]] = log_prob[c, voff[k] + v] if v >= 0 else 0.0
+            for k in range(gauss_columns.shape[0]):
+                row[gauss_columns[k]] = _gaussian_ll(
+                    xg[r, k], mean[c, k], var[c, k], logn[c, k]
+                )

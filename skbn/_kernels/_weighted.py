@@ -1,9 +1,9 @@
-"""Weighted AnDE: the geometric pool of exponent-weighted components.
+"""Weighted AnDE: the pools of exponent-weighted components.
 
-The scores and gradients of the discriminative weights of WeightedAnDE,
-pooled geometrically or arithmetically, of which WeightedTAN and WeightedKDB
-use the geometric pool of their factors, and the pairwise sums that follow
-NumPy's order of summation.
+The scores and the objective of the discriminative weights of WeightedAnDE,
+pooled geometrically or arithmetically, of which WeightedNB, WeightedTAN and
+WeightedKDB use the geometric pool of their factors, and the pairwise sums
+that follow NumPy's order of summation.
 """
 
 # Authors: scikit-bayes developers
@@ -11,6 +11,8 @@ NumPy's order of summation.
 
 import numba as nb
 import numpy as np
+
+from ._runtime import _FLOAT_MAX, _INTERNAL, _Kernel
 
 
 @nb.njit(cache=True)
@@ -81,135 +83,105 @@ def _pairwise_sum(a, lo, n):
     return values[0]
 
 
-@nb.njit(cache=True)
-def _weighted_geometric_scores(
-    index, class_step, values, n_terms, theta, intercept, active, n_classes
-):
-    """Pooled scores ``sum_m share[i, m] * u[i, c, m]`` of the geometric
-    weighted ensemble, shape (n, n_classes).
+@nb.njit(cache=True, inline="always")
+def _term_sums(base, row, index, class_step, values, n_terms, theta, sums):
+    """Sum over the terms of ``values[row + c * n_terms + t] *
+    theta[index[base + t] + c * class_step]`` for every class ``c``: up to
+    four classes at once, each one in the order of the terms, so that the
+    sums do not wait on each other."""
+    n_classes = sums.shape[0]
+    base = np.uintp(base)
+    c = 0
+    while c < n_classes:
+        s0 = np.uintp(row + c * n_terms)
+        s1, s2, s3 = s0 + np.uintp(n_terms), s0 + np.uintp(2 * n_terms), s0
+        j0 = c * class_step
+        v0 = v1 = v2 = v3 = 0.0
+        if c + 4 <= n_classes:
+            s3 = s0 + np.uintp(3 * n_terms)
+            for t in range(np.uintp(n_terms)):
+                j = np.uintp(index[base + t] + j0)
+                v0 += values[s0 + t] * theta[j]
+                v1 += values[s1 + t] * theta[j + np.uintp(class_step)]
+                v2 += values[s2 + t] * theta[j + np.uintp(2 * class_step)]
+                v3 += values[s3 + t] * theta[j + np.uintp(3 * class_step)]
+            sums[c], sums[c + 1], sums[c + 2], sums[c + 3] = v0, v1, v2, v3
+            c += 4
+        elif c + 2 <= n_classes:
+            for t in range(np.uintp(n_terms)):
+                j = np.uintp(index[base + t] + j0)
+                v0 += values[s0 + t] * theta[j]
+                v1 += values[s1 + t] * theta[j + np.uintp(class_step)]
+            sums[c], sums[c + 1] = v0, v1
+            c += 2
+        else:
+            for t in range(np.uintp(n_terms)):
+                v0 += values[s0 + t] * theta[np.uintp(index[base + t] + j0)]
+            sums[c] = v0
+            c += 1
 
-    ``u[i, c, m]`` is the sum over the ``n_terms`` terms of the component of
+
+@nb.njit(cache=True, inline="always")
+def _add_term_gradient(base, row, index, class_step, values, n_terms, d, grad):
+    """Transpose of :func:`_term_sums`: adds ``values * d[c]`` to the gradient
+    of the weight of every term and class, two classes at once."""
+    n_classes = d.shape[0]
+    base = np.uintp(base)
+    c = 0
+    while c < n_classes:
+        s0 = np.uintp(row + c * n_terms)
+        j0 = c * class_step
+        d0 = d[c]
+        if c + 2 <= n_classes:
+            s1 = s0 + np.uintp(n_terms)
+            d1 = d[c + 1]
+            for t in range(np.uintp(n_terms)):
+                j = np.uintp(index[base + t] + j0)
+                grad[j] += values[s0 + t] * d0
+                grad[j + np.uintp(class_step)] += values[s1 + t] * d1
+            c += 2
+        else:
+            for t in range(np.uintp(n_terms)):
+                grad[np.uintp(index[base + t] + j0)] += values[s0 + t] * d0
+            c += 1
+
+
+@nb.njit(**_INTERNAL)
+def _component_terms(i, index, class_step, values, n_terms, theta, intercept, u):
+    """Scores ``u[c, m]`` of the components for sample ``i``.
+
+    Each one is the sum over the ``n_terms`` terms of the component of
     ``values[k] * theta[index[kb] + c * class_step]``, with
     ``k = ((i * n_classes + c) * n_models + m) * n_terms + t`` and
     ``kb = (i * n_models + m) * n_terms + t`` (the weights of the classes of
-    a term are consecutive, or the same one), plus ``intercept`` unless it is
-    empty. An empty ``values`` stands for ones, with a single term.
-    ``share[i, m]`` is ``active[i, m]`` over the number of active components
-    (at least 1). The operations, and their order, are those of the sparse
-    product ``(operator @ theta).reshape(n, C, M) * share`` summed over the
-    last axis by NumPy, without the arrays of every sample, class and
-    component."""
-    n, n_models = active.shape
-    ones = values.shape[0] == 0
-    scores = np.empty((n, n_classes))
-    terms = np.empty(n_models)
-    share = np.empty(n_models)
-    for i in range(n):
-        n_active = 0
+    a term are consecutive, or the same one), plus ``intercept[i, c, m]``
+    unless it is empty. An empty ``values`` stands for ones, with a single
+    term."""
+    n_classes, n_models = u.shape
+    if values.shape[0] == 0:
         for m in range(n_models):
-            n_active += active[i, m]
-        for m in range(n_models):
-            share[m] = (1.0 if active[i, m] else 0.0) / max(n_active, 1)
+            j = index[i * n_models + m]
+            for c in range(n_classes):
+                u[c, m] = theta[np.uintp(j + c * class_step)]
+    else:
         for c in range(n_classes):
             row = (i * n_classes + c) * n_models
             shift = c * class_step
-            if n_terms == 1:  # One weight per component, without a loop
-                for m in range(n_models):
-                    w = theta[np.uintp(index[i * n_models + m] + shift)]
-                    u = 0.0 + (w if ones else values[row + m] * w)
-                    if intercept.shape[0]:
-                        u += intercept[i, c, m]
-                    terms[m] = u * share[m]
-            else:
-                for m in range(n_models):
-                    start = np.uintp((row + m) * n_terms)
-                    base = np.uintp((i * n_models + m) * n_terms)
-                    u = 0.0
-                    # Unsigned indices: no check for negative ones at every read
-                    for t in range(np.uintp(n_terms)):
-                        u += (
-                            values[start + t] * theta[np.uintp(index[base + t] + shift)]
-                        )
-                    if intercept.shape[0]:
-                        u += intercept[i, c, m]
-                    terms[m] = u * share[m]
-            scores[i, c] = 0.0 + _pairwise_sum(terms, 0, n_models)
-    return scores
-
-
-@nb.njit(cache=True)
-def _weighted_geometric_gradient(
-    index, class_step, values, n_terms, dscores, active, n_weights
-):
-    """Gradient of the loss with respect to ``theta`` given its derivative
-    ``dscores`` with respect to the scores of
-    :func:`_weighted_geometric_scores`: the transposed sparse product
-    ``operator.T @ (dscores[:, :, None] * share).ravel()``, accumulated in the
-    order of its rows, as SciPy does."""
-    n, n_models = active.shape
-    n_classes = dscores.shape[1]
-    ones = values.shape[0] == 0
-    grad = np.zeros(n_weights)
-    share = np.empty(n_models)
-    for i in range(n):
-        n_active = 0
-        for m in range(n_models):
-            n_active += active[i, m]
-        for m in range(n_models):
-            share[m] = (1.0 if active[i, m] else 0.0) / max(n_active, 1)
-        for c in range(n_classes):
-            row = (i * n_classes + c) * n_models
-            shift = c * class_step
-            if n_terms == 1:
-                for m in range(n_models):
-                    du = dscores[i, c] * share[m]
-                    j = np.uintp(index[i * n_models + m] + shift)
-                    grad[j] += du if ones else values[row + m] * du
-                continue
             for m in range(n_models):
                 start = np.uintp((row + m) * n_terms)
                 base = np.uintp((i * n_models + m) * n_terms)
-                du = dscores[i, c] * share[m]
+                v = 0.0
+                # Unsigned indices: no check for negative ones at every read
                 for t in range(np.uintp(n_terms)):
-                    grad[np.uintp(index[base + t] + shift)] += values[start + t] * du
-    return grad
+                    v += values[start + t] * theta[np.uintp(index[base + t] + shift)]
+                u[c, m] = v
+    if intercept.shape[0]:
+        for c in range(n_classes):
+            for m in range(n_models):
+                u[c, m] += intercept[i, c, m]
 
 
-@nb.njit(cache=True)
-def _component_terms(
-    i, index, class_step, values, n_terms, theta, intercept, n_classes, posterior, u
-):
-    """Component scores ``u[c, m]`` of sample ``i``, as in
-    :func:`_weighted_geometric_scores`; with ``posterior``, each component's
-    scores minus their log-sum-exp over the classes."""
-    n_models = u.shape[1]
-    ones = values.shape[0] == 0
-    for c in range(n_classes):
-        row = (i * n_classes + c) * n_models
-        shift = c * class_step
-        for m in range(n_models):
-            start = np.uintp((row + m) * n_terms)
-            base = np.uintp((i * n_models + m) * n_terms)
-            v = 0.0
-            for t in range(np.uintp(n_terms)):
-                w = theta[np.uintp(index[base + t] + shift)]
-                v += w if ones else values[start + t] * w
-            if intercept.shape[0]:
-                v += intercept[i, c, m]
-            u[c, m] = v
-    if posterior:
-        column = np.empty(n_classes)
-        work = np.empty(n_classes)
-        for m in range(n_models):
-            for c in range(n_classes):
-                column[c] = u[c, m]
-            # NumPy reduces the class axis, not the last one, in order
-            norm = _log_sum_exp(column, work, False)
-            for c in range(n_classes):
-                u[c, m] -= norm
-
-
-@nb.njit(cache=True)
+@nb.njit(cache=True, error_model="numpy", inline="always")
 def _log_sum_exp(v, work, pairwise):
     """``log(sum(exp(v)))`` as SciPy's ``logsumexp`` computes it (1.15 on):
     the largest entry ``peak``, found ``k`` times, plus ``log(k)`` plus
@@ -226,15 +198,89 @@ def _log_sum_exp(v, work, pairwise):
     shift = peak if -np.inf < peak < np.inf else 0.0
     for j in range(n):
         work[j] = 0.0 if v[j] == peak else np.exp(v[j] - shift)
-    if pairwise:
+    if pairwise and n >= 8:  # The same order below
         total = 0.0 + _pairwise_sum(work, 0, n)
     else:
         total = 0.0
         for j in range(n):
             total += work[j]
+    if count == 1:
+        return np.log1p(total) + peak
     if total != 0.0:
         total /= count
     return np.log1p(total) + np.log(count) + peak
+
+
+@nb.njit(**_INTERNAL)
+def _normalize_components(u, column, work):
+    """Take from the scores ``u[c, m]`` of every component their log-sum-exp
+    over the classes. ``column`` and ``work`` hold a value per class."""
+    n_classes, n_models = u.shape
+    for m in range(n_models):
+        for c in range(n_classes):
+            column[c] = u[c, m]
+        # NumPy reduces the class axis, not the last one, in order
+        norm = _log_sum_exp(column, work, False)
+        for c in range(n_classes):
+            u[c, m] -= norm
+
+
+@nb.njit(**_INTERNAL)
+def _geometric_pool(i, u, active, share, scores, work):
+    """Pooled scores ``sum_m share[m] * u[c, m]`` of sample ``i``, summed as
+    NumPy does; ``share`` gets ``active[i]`` over the number of active components (at
+    least 1). ``work`` holds a value per component."""
+    n_classes, n_models = u.shape
+    n_active = 0
+    for m in range(n_models):
+        n_active += active[i, m]
+    for m in range(n_models):
+        share[m] = (1.0 if active[i, m] else 0.0) / max(n_active, 1)
+    for c in range(n_classes):
+        if n_models == 1:
+            scores[c] = 0.0 + u[c, 0] * share[0]
+            continue
+        for m in range(n_models):
+            work[m] = u[c, m] * share[m]
+        scores[c] = 0.0 + _pairwise_sum(work, 0, n_models)
+
+
+@nb.njit(cache=True)
+def _weighted_geometric_scores(
+    index, class_step, values, n_terms, theta, intercept, active, n_classes
+):
+    """Pooled scores of the geometric weighted ensemble, shape
+    (n, n_classes): the mean of the scores of :func:`_component_terms` over
+    the active components, 0 for a sample without any. The operations, and
+    their order, are those of a sparse product of the terms and the weights
+    summed over the components by NumPy, without the arrays of every sample,
+    class and component."""
+    n, n_models = active.shape
+    scores = np.empty((n, n_classes))
+    u = np.empty((n_classes, n_models))
+    share, work = np.empty(n_models), np.empty(n_models)
+    pooled = np.empty(n_classes)
+    if n_models == 1 and values.shape[0] and not intercept.shape[0]:
+        for i in range(n):
+            _term_sums(
+                i * n_terms,
+                i * n_classes * n_terms,
+                index,
+                class_step,
+                values,
+                n_terms,
+                theta,
+                pooled,
+            )
+            for c in range(n_classes):
+                scores[i, c] = pooled[c] if active[i, 0] else 0.0
+        return scores
+    for i in range(n):
+        _component_terms(i, index, class_step, values, n_terms, theta, intercept, u)
+        _geometric_pool(i, u, active, share, pooled, work)
+        for c in range(n_classes):
+            scores[i, c] = pooled[c]
+    return scores
 
 
 @nb.njit(cache=True)
@@ -249,79 +295,136 @@ def _weighted_arithmetic_scores(
     n_classes,
     posterior,
 ):
-    """Pooled scores ``log sum_m exp(u[i, c, m])`` over the active components
-    of the arithmetic weighted ensemble, shape (n, n_classes), 0 for a sample
-    with no active component, and the component scores ``u``, shape
-    (n, n_classes, n_models), which the gradient reuses. ``u`` is that of
-    :func:`_weighted_geometric_scores`; with ``posterior`` every component's
-    scores are normalized over the classes first."""
+    """Pooled scores ``log sum_m exp(u[c, m])`` of the arithmetic weighted
+    ensemble, shape (n, n_classes): over the active components, with ``u``
+    from :func:`_component_terms`, and 0 for a sample without any. With
+    ``posterior`` the scores of every component are normalized over the
+    classes first."""
     n, n_models = active.shape
-    scores = np.empty((n, n_classes))
-    terms = np.empty((n, n_classes, n_models))
-    masked = np.empty(n_models)
-    work = np.empty(n_models)
+    scores = np.zeros((n, n_classes))
+    u = np.empty((n_classes, n_models))
+    masked, work = np.empty(n_models), np.empty(n_models)
+    column, work_classes = np.empty(n_classes), np.empty(n_classes)
     for i in range(n):
-        u = terms[i]
-        _component_terms(
-            i,
-            index,
-            class_step,
-            values,
-            n_terms,
-            theta,
-            intercept,
-            n_classes,
-            posterior,
-            u,
-        )
         n_active = 0
         for m in range(n_models):
             n_active += active[i, m]
+        if n_active == 0:
+            continue
+        _component_terms(i, index, class_step, values, n_terms, theta, intercept, u)
+        if posterior:
+            _normalize_components(u, column, work_classes)
         for c in range(n_classes):
-            if n_active == 0:
-                scores[i, c] = 0.0
-                continue
             for m in range(n_models):
                 masked[m] = u[c, m] if active[i, m] else -np.inf
             scores[i, c] = _log_sum_exp(masked, work, True)
-    return scores, terms
+    return scores
 
 
-@nb.njit(cache=True)
-def _weighted_arithmetic_gradient(
+@nb.njit(error_model="numpy", **_INTERNAL)
+def _single_objective_rows(
+    lo, hi, index, class_step, values, n_terms, theta, active, Y, loss, grad
+):
+    """:func:`_objective_rows` of a single component without intercept, whose
+    score is that of the sample: the model of WeightedNB, WeightedTAN,
+    WeightedKDB and each of the modular weights of WeightedAnDE."""
+    n_classes = Y.shape[1]
+    scores, d = np.empty(n_classes), np.empty(n_classes)
+    for i in range(lo, hi):
+        weight = 0.0
+        for c in range(n_classes):
+            weight += Y[i, c]
+        if weight == 0.0:
+            continue
+        base, row = i * n_terms, i * n_classes * n_terms
+        _term_sums(base, row, index, class_step, values, n_terms, theta, scores)
+        if not active[i, 0]:
+            for c in range(n_classes):
+                scores[c] = 0.0
+        norm = _log_sum_exp(scores, d, True)
+        for c in range(n_classes):
+            log_prob = scores[c] - norm
+            if Y[i, c] > 0.0:
+                loss[i * n_classes + c] = log_prob * Y[i, c]
+            d[c] = np.exp(log_prob) * weight - Y[i, c]
+        if active[i, 0]:
+            _add_term_gradient(base, row, index, class_step, values, n_terms, d, grad)
+
+
+@nb.njit(error_model="numpy", **_INTERNAL)
+def _objective_rows(
+    lo,
+    hi,
     index,
     class_step,
     values,
     n_terms,
-    terms,
+    theta,
+    intercept,
     active,
-    scores,
-    dscores,
+    Y,
+    geometric,
     posterior,
-    n_weights,
+    loss,
+    grad,
 ):
-    """Gradient of the loss with respect to ``theta`` for the scores and the
-    component scores ``terms`` of :func:`_weighted_arithmetic_scores`, given
-    the derivative ``dscores`` with respect to the scores: every component
-    score gets ``dscores`` times its responsibility ``exp(u - score)``
-    (through the normalization over the classes with ``posterior``), spread
-    over the weights of its terms."""
-    n, n_models = active.shape
-    n_classes = dscores.shape[1]
+    """The samples ``lo:hi`` of :func:`_weighted_objective`: the terms of the
+    log-likelihood into ``loss``, their gradient added to ``grad``."""
+    n_models = active.shape[1]
+    n_classes = Y.shape[1]
     ones = values.shape[0] == 0
-    grad = np.zeros(n_weights)
-    du = np.empty((n_classes, n_models))
-    for i in range(n):
-        u = terms[i]
+    u = np.empty((n_classes, n_models))
+    du = np.empty((n_classes, n_models))  # Derivative of the loss
+    share, work = np.empty(n_models), np.empty(n_models)
+    scores = np.empty(n_classes)
+    column, work_classes = np.empty(n_classes), np.empty(n_classes)
+    for i in range(lo, hi):
+        weight = 0.0
         for c in range(n_classes):
-            for m in range(n_models):
-                resp = 0.0
-                if active[i, m]:
-                    resp = np.exp(u[c, m] - scores[i, c])
-                    if resp != resp:
-                        resp = 0.0
-                du[c, m] = dscores[i, c] * resp
-        if posterior:
+            weight += Y[i, c]
+        if weight == 0.0:
+            continue
+        _component_terms(i, index, class_step, values, n_terms, theta, intercept, u)
+        if geometric:
+            _geometric_pool(i, u, active, share, scores, work)
+        else:
+            if posterior:
+                _normalize_components(u, column, work_classes)
+            # The responsibilities exp(u - score), which add up to one, share
+            # their exponentials with the score
+            for c in range(n_classes):
+                peak = -np.inf
+                for m in range(n_models):
+                    if active[i, m]:
+                        peak = max(peak, u[c, m])
+                total = 0.0
+                for m in range(n_models):
+                    du[c, m] = 0.0
+                    if active[i, m] and peak > -np.inf:
+                        du[c, m] = np.exp(u[c, m] - peak)
+                    total += du[c, m]
+                if total > 0.0:
+                    scores[c] = peak + np.log(total)
+                    for m in range(n_models):
+                        du[c, m] /= total
+                else:  # No active component, or all of them at -inf
+                    n_active = 0
+                    for m in range(n_models):
+                        n_active += active[i, m]
+                    scores[c] = peak if n_active else 0.0
+        norm = _log_sum_exp(scores, work_classes, True)
+        for c in range(n_classes):
+            log_prob = scores[c] - norm
+            if Y[i, c] > 0.0:
+                loss[i * n_classes + c] = log_prob * Y[i, c]
+            dscore = np.exp(log_prob) * weight - Y[i, c]
+            if geometric:
+                for m in range(n_models):
+                    du[c, m] = dscore * share[m]
+            else:
+                for m in range(n_models):
+                    du[c, m] *= dscore
+        if posterior and not geometric:
             # Through log_q = u - logsumexp_c u, with q = exp(log_q) = exp(u)
             for m in range(n_models):
                 total = 0.0
@@ -335,7 +438,110 @@ def _weighted_arithmetic_gradient(
             for m in range(n_models):
                 start = np.uintp((row + m) * n_terms)
                 base = np.uintp((i * n_models + m) * n_terms)
-                for t in range(np.uintp(n_terms)):
-                    j = np.uintp(index[base + t] + shift)
-                    grad[j] += du[c, m] if ones else values[start + t] * du[c, m]
-    return grad
+                d = du[c, m]
+                if ones:
+                    grad[np.uintp(index[base] + shift)] += d
+                else:
+                    for t in range(np.uintp(n_terms)):
+                        j = np.uintp(index[base + t] + shift)
+                        grad[j] += values[start + t] * d
+
+
+@_Kernel
+def _weighted_objective(
+    index,
+    class_step,
+    values,
+    n_terms,
+    theta,
+    intercept,
+    active,
+    Y,
+    geometric,
+    posterior,
+    n_chunks,
+):
+    """Conditional negative log-likelihood of the weighted one-hot targets
+    ``Y``, shape (n, n_classes), under the scores of
+    :func:`_weighted_geometric_scores` (``geometric``) or
+    :func:`_weighted_arithmetic_scores`, and its gradient with respect to
+    ``theta``. A sample whose row of ``Y`` is zero is left out.
+
+    A single pass over the samples, so that no array of every sample, class
+    and component is held. They are split in ``n_chunks`` pieces with a
+    gradient each, which the threads share out: the result depends on the
+    number of pieces, in the last digits, but not on that of threads."""
+    n, n_classes = Y.shape
+    loss = np.zeros(n * n_classes)  # Of the sum, taken in NumPy's order
+    grads = np.zeros((n_chunks, theta.shape[0]))
+    size = (n + n_chunks - 1) // n_chunks
+    single = geometric and active.shape[1] == 1
+    single = single and values.shape[0] > 0 and intercept.shape[0] == 0
+    for t in nb.prange(n_chunks):
+        lo, hi = t * size, min(n, (t + 1) * size)
+        if single:
+            _single_objective_rows(
+                lo,
+                hi,
+                index,
+                class_step,
+                values,
+                n_terms,
+                theta,
+                active,
+                Y,
+                loss,
+                grads[t],
+            )
+            continue
+        _objective_rows(
+            lo,
+            hi,
+            index,
+            class_step,
+            values,
+            n_terms,
+            theta,
+            intercept,
+            active,
+            Y,
+            geometric,
+            posterior,
+            loss,
+            grads[t],
+        )
+    grad = grads[0]
+    for t in range(1, n_chunks):
+        for j in range(grad.shape[0]):
+            grad[j] += grads[t, j]
+    return -_pairwise_sum(loss, 0, loss.shape[0]), grad
+
+
+@nb.njit(cache=True, error_model="numpy")
+def _log_softmax(scores):
+    """Log-probabilities of the classes from their scores, both of shape
+    (n, n_classes). The largest score of a sample is taken from the others
+    first: they can all be near ``LOG_ZERO``, where a float has six decimals
+    left. A sample with a ``NaN`` or an infinite largest score gets the uniform
+    distribution, and any other ``-inf`` the lowest float."""
+    n, n_classes = scores.shape
+    out = np.empty((n, n_classes))
+    uniform = -np.log(n_classes)
+    for i in range(n):
+        best = 0
+        valid = True
+        for c in range(n_classes):
+            valid &= scores[i, c] == scores[i, c]
+            if scores[i, c] > scores[i, best]:
+                best = c
+        peak = scores[i, best]
+        valid &= np.abs(peak) < np.inf
+        rest = 0.0
+        for c in range(n_classes):
+            out[i, c] = scores[i, c] - peak
+            if c != best:
+                rest += np.exp(out[i, c])
+        norm = np.log1p(rest)
+        for c in range(n_classes):
+            out[i, c] = max(out[i, c] - norm, -_FLOAT_MAX) if valid else uniform
+    return out

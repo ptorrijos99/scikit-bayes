@@ -6,6 +6,8 @@ and the fit of the discriminative weights."""
 # SPDX-License-Identifier: BSD-3-Clause
 
 import warnings
+from functools import lru_cache
+from itertools import repeat
 from numbers import Integral, Number
 
 import numpy as np
@@ -21,7 +23,7 @@ from sklearn.utils.validation import (
     check_X_y,
     validate_data,
 )
-from threadpoolctl import threadpool_limits
+from threadpoolctl import ThreadpoolController
 
 from ._kernels import (
     DISCRETE,
@@ -250,8 +252,7 @@ def _holds_labels(col, j, name):
         return False
     if all(issubclass(t, str) for t in types):
         return True
-    missing = np.array([_is_missing(v) for v in values], dtype=bool)
-    other = {type(v) for v in values[~missing] if not isinstance(v, str)}
+    other = {type(v) for v in values if not (isinstance(v, str) or _is_missing(v))}
     if other:
         kinds = "numbers" if all(issubclass(t, Number) for t in other) else "objects"
         # The words of the error that check_array raises on such objects,
@@ -374,18 +375,10 @@ class _LabelEncoder:
                 else:
                     codes.append(table[cat_codes])
             else:
-                values = col.to_numpy(dtype=object) if hasattr(col, "to_numpy") else col
-                missing = np.array([_is_missing(v) for v in values], dtype=bool)
-                if missing.any():
-                    labels, inverse = np.unique(values[~missing], return_inverse=True)
-                    self.labels.append(labels.astype(object))
-                    encoded = np.full(len(values), np.nan, dtype=np.float64)
-                    encoded[~missing] = inverse.reshape(-1)
-                    codes.append(encoded)
-                else:
-                    labels, inverse = np.unique(values, return_inverse=True)
-                    self.labels.append(labels.astype(object))
-                    codes.append(inverse.reshape(-1).astype(np.int64))
+                values = _as_objects(col)
+                labels = sorted(v for v in set(values) if not _is_missing(v))
+                self.labels.append(np.array(labels, dtype=object))
+                codes.append(_label_codes(values, {v: k for k, v in enumerate(labels)}))
         self._index = [{v: k for k, v in enumerate(lab)} for lab in self.labels]
         return self._replace(X, codes)
 
@@ -406,22 +399,7 @@ class _LabelEncoder:
                 else:
                     codes.append(table[cat_codes])
             else:
-                values = col.to_numpy(dtype=object) if hasattr(col, "to_numpy") else col
-                missing = np.array([_is_missing(v) for v in values], dtype=bool)
-                if missing.any():
-                    encoded = np.full(len(values), np.nan, dtype=np.float64)
-                    encoded[~missing] = np.fromiter(
-                        (index.get(v, -1) for v in values[~missing]),
-                        np.int64,
-                        int((~missing).sum()),
-                    )
-                    codes.append(encoded)
-                else:
-                    codes.append(
-                        np.fromiter(
-                            (index.get(v, -1) for v in values), np.int64, len(values)
-                        )
-                    )
+                codes.append(_label_codes(_as_objects(col), index))
         return self._replace(X, codes)
 
     def _replace(self, X, codes):
@@ -433,12 +411,32 @@ class _LabelEncoder:
             for j, c in zip(self.columns, codes):
                 X.isetitem(j, c)
             return X
-        if X.dtype.kind in "SU":
+        if len(self.columns) == X.shape[1]:
             return np.column_stack(codes)
         X = X.copy()
         for j, c in zip(self.columns, codes):
             X[:, j] = c
         return X
+
+
+def _as_objects(col):
+    """The values of a column of labels, an array of Python objects."""
+    if hasattr(col, "to_numpy"):
+        return col.to_numpy(dtype=object)
+    return col.astype(object)
+
+
+def _label_codes(values, index):
+    """Code of every label in ``values`` from the dictionary ``index``, -1
+    for the labels that are not in it; as floats, with ``NaN`` for the
+    missing values, when there are any."""
+    codes = np.fromiter(map(index.get, values, repeat(-1)), np.int64, len(values))
+    unknown = np.flatnonzero(codes < 0)
+    missing = [i for i in unknown if _is_missing(values[i])]
+    if missing:
+        codes = codes.astype(np.float64)
+        codes[missing] = np.nan
+    return codes
 
 
 def _label_order(values, j):
@@ -1038,20 +1036,16 @@ class _ChildEncodingMixin:
         its log prior, discrete log-conditionals and Gaussian parameters
         (mean, variance and ``log(2 pi variance)``)."""
         types = self.backoff_.feature_types_
-        est = self.backoff_.estimators_
         n_classes = len(self.classes_)
         disc = np.zeros((n_classes, n_values))
-        for i, j in enumerate(types["categorical"]):
-            disc[:, voff[j] : voff[j] + cards[j]] = est[
-                "categorical"
-            ].feature_log_prob_[i]
-        for i, j in enumerate(types["bernoulli"]):
-            log_p = est["bernoulli"].feature_log_prob_[:, i]
-            disc[:, voff[j]] = np.log1p(-np.exp(log_p))
-            disc[:, voff[j] + 1] = log_p
-        disc = np.nan_to_num(disc, nan=LOG_ZERO, neginf=LOG_ZERO)
+        log_prob, first = self.backoff_._discrete_tables()
+        for i, j in enumerate(types["categorical"] + types["bernoulli"]):
+            disc[:, voff[j] : voff[j] + cards[j]] = log_prob[
+                :, first[i] : first[i] + cards[j]
+            ]
         if types["gaussian"]:
-            mean, var = est["gaussian"].theta_, est["gaussian"].var_
+            est = self.backoff_.estimators_["gaussian"]
+            mean, var = est.theta_, est.var_
         else:
             mean = var = np.zeros((n_classes, 0))
         logn = gaussian_log_norms(var)
@@ -1073,10 +1067,12 @@ class _ChildEncodingMixin:
         uninf = np.zeros(X.shape)
         if types["gaussian"]:
             diff = xg - self._pooled_mean
-            ll = -0.5 * (
-                diff**2 / self._pooled_var + np.log(2.0 * np.pi * self._pooled_var)
-            )
-            uninf[:, types["gaussian"]] = np.where(np.isnan(xg), 0.0, ll)
+            with np.errstate(over="ignore"):  # Clamped as in the kernels
+                ll = -0.5 * (
+                    diff**2 / self._pooled_var
+                    + np.log(2.0 * np.pi * self._pooled_var)
+                )
+            uninf[:, types["gaussian"]] = np.nan_to_num(ll, nan=0.0, neginf=LOG_ZERO)
         kind, _, _, cards = self._layout()
         discrete = np.flatnonzero(kind == DISCRETE)
         uninf[:, discrete] = np.where(
@@ -1104,6 +1100,14 @@ _LEVEL_DIMS = {
         4: ("value", "class", "parents"),
     },
 }
+
+
+@lru_cache(maxsize=None)
+def _threadpools():
+    """The thread pools of the process. Finding them goes through every
+    library it has loaded, which takes longer than fitting the weights of a
+    component on a small dataset, and SciPy has loaded its BLAS by now."""
+    return ThreadpoolController()
 
 
 def _fit_weights(
@@ -1153,7 +1157,7 @@ def _fit_weights(
     # L-BFGS-B works on vectors of the size of the weights, too small for
     # threads: those of BLAS only slow it down (many times on a busy CPU) and
     # make the sums depend on their number
-    with threadpool_limits(limits=1, user_api="blas"):
+    with _threadpools().limit(limits=1, user_api="blas"):
         res = minimize(
             objective,
             theta0,
@@ -1182,6 +1186,14 @@ def _fold_padding(grad, size):
         grad[size - 1] += grad[size:].sum()
         grad = grad[:size]
     return grad
+
+
+def _n_pieces(n_samples, n_values, n_weights):
+    """Pieces in which :func:`_weighted_objective` splits the samples of a
+    design of ``n_values`` values: up to 16, each one with work enough for a
+    thread and for a gradient of its own. It does not depend on the number of
+    threads, and so neither do the weights."""
+    return int(max(1, min(16, n_samples, n_values // (10**5 + 20 * n_weights))))
 
 
 def _warn_not_converged(n_failed, n_problems, max_iter):

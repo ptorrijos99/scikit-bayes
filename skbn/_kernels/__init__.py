@@ -12,8 +12,8 @@ cached on disk.
 - :mod:`._weighted`: the scores and gradients of the discriminative weights;
 - :mod:`._conditional`: the conditionals of TAN and KDB
   (:class:`ConditionalTables`);
-- :mod:`._encoding`: the encoding of the input columns and the sufficient
-  statistics of MixedNB.
+- :mod:`._encoding`: the encoding of the input columns, and the sufficient
+  statistics and the log-likelihoods of MixedNB.
 
 The evaluation kernels take the named tuples themselves and read their
 fields by name, so the order of the fields does not matter.
@@ -37,6 +37,8 @@ from ._encoding import (
     _column_profiles,
     _column_ranges,
     _integer_codes,
+    _naive_bayes_scores,
+    _naive_bayes_terms,
     _table_codes,
 )
 from ._joins import (
@@ -70,11 +72,11 @@ from ._spnde import (
 )
 from ._states import EvaluationInputs, _state_index
 from ._weighted import (
+    _log_softmax,
     _pairwise_sum,
-    _weighted_arithmetic_gradient,
     _weighted_arithmetic_scores,
-    _weighted_geometric_gradient,
     _weighted_geometric_scores,
+    _weighted_objective,
 )
 
 __all__ = [
@@ -92,14 +94,16 @@ __all__ = [
     "_column_profiles",
     "_column_ranges",
     "_integer_codes",
+    "_log_softmax",
+    "_naive_bayes_scores",
+    "_naive_bayes_terms",
     "_pairwise_sum",
     "_state_index",
     "_table_codes",
     "_threads",
-    "_weighted_arithmetic_gradient",
     "_weighted_arithmetic_scores",
-    "_weighted_geometric_gradient",
     "_weighted_geometric_scores",
+    "_weighted_objective",
     "component_scores",
     "conditional_mutual_info",
     "conditional_scores",

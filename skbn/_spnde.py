@@ -19,7 +19,6 @@ from itertools import combinations
 from numbers import Integral, Real
 
 import numpy as np
-from scipy.special import logsumexp
 from sklearn.base import BaseEstimator, ClassifierMixin, _fit_context
 from sklearn.utils._param_validation import Interval, StrOptions
 from sklearn.utils.multiclass import unique_labels
@@ -44,6 +43,7 @@ from ._kernels import (
     GAUSSIAN,
     LOG_ZERO,
     SPnDETables,
+    _log_softmax,
     _threads,
     component_scores,
     count_pairs,
@@ -670,7 +670,7 @@ class _BaseAnDE(_LabelInputMixin, _ChildEncodingMixin, ClassifierMixin, BaseEsti
         # Discrete children: log((N(s, v) + alpha) / (N(s) + alpha * card))
         if use_fast:
             dense_count = count[drow >= 0]
-            with np.errstate(divide="ignore"):
+            with np.errstate(divide="ignore", invalid="ignore"):
                 log_hits = np.log(np.arange(n_samples + 1, dtype=float) + alpha)
                 log_total = np.log(dense_count[:, None] + alpha * group_cards[None, :])
                 light = np.arange(_MAX_LIGHT + 1, dtype=float)
@@ -837,26 +837,28 @@ class _BaseAnDE(_LabelInputMixin, _ChildEncodingMixin, ClassifierMixin, BaseEsti
             )
         return (out if per_factor else out[..., 0]), inputs.pcodes, active, nb_jll
 
-    def _pooled_scores(self, X, geometric):
+    def _pooled_scores(self, X, geometric, tables=None, scale=1.0, shift=None):
         """Arithmetic or geometric pool of the components' joints for a
         validated ``X``, with the Naive Bayes fallback, shape
-        (n_samples, n_classes)."""
+        (n_samples, n_classes). ``tables`` replaces those of the model, and
+        ``scale`` and ``shift`` apply to the geometric pool as in
+        :func:`pooled_scores`."""
         with _threads(self.n_jobs):
             return pooled_scores(
                 self._evaluation_inputs(X),
-                self._tables,
+                self._tables if tables is None else tables,
                 max(self.min_parent_count, 1),
                 self.unseen_state == "backoff",
                 geometric,
+                scale,
+                np.zeros((0, 0)) if shift is None else shift,
             )
 
     @staticmethod
     def _normalize(scores):
-        log_prob = scores - logsumexp(scores, axis=1, keepdims=True)
-        log_prob = np.nan_to_num(log_prob, nan=-np.log(scores.shape[1]))
         # Below the smallest positive float the probability would underflow to
         # 0, and predict_log_proba would no longer be log(predict_proba)
-        return np.maximum(log_prob, _LOG_TINY)
+        return np.maximum(_log_softmax(scores), _LOG_TINY)
 
     def predict_proba(self, X):
         """

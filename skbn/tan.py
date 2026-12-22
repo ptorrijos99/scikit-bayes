@@ -115,7 +115,10 @@ class TAN(_BaseAugmentedNB):
     root : int, default=0
         Index of the attribute used as root of the tree, in
         ``[0, n_features - 1]``. The choice does not change the learned
-        (undirected) tree, only the direction of its edges.
+        (undirected) tree, only the direction of its edges, but the
+        predictions depend on it: on the iris, wine and breast cancer data
+        the cross-validated log loss of the worst root is 40 to 75% higher
+        than that of the best one.
 
     n_bins : int, default=5
         Number of bins used to discretize continuous attributes for the
@@ -415,9 +418,10 @@ class WeightedTAN(_WeightedAugmentedNB, TAN):
         :class:`MixedNB`).
 
     n_jobs : int, default=None
-        Number of threads used to compute the conditional mutual information
-        and to count and evaluate the conditionals; the weights are optimized
-        in a single thread. ``None`` means 1 and ``-1`` all the processors.
+        Number of threads used to compute the conditional mutual information,
+        to count and evaluate the conditionals and to evaluate the objective
+        of the weights, which do not depend on it. ``None`` means 1 and
+        ``-1`` all the processors.
 
     weight_level : int, default=4
         Granularity of the weights, from 1 (coarsest) to 4 (finest); see the
