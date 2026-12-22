@@ -25,13 +25,16 @@ def _augmented_keys(y, pcodes_t, parents, strides, n_combos):
     """Key ``y * n_combos + parent_key`` of every training row, from the
     parent codes transposed, shape (n_features, n): the parent columns are
     read whole, instead of a row of every attribute per training row. A row
-    with any negative (missing) parent code gets key ``-1``."""
+    with any negative (missing) parent code gets key ``-1``. The parents with
+    stride 0 are padding, and their column is not one of a parent."""
     n = y.shape[0]
     keys = np.empty(n, dtype=np.int64)
     for r in range(n):
         keys[r] = y[r] * n_combos
     for q in range(parents.shape[0]):
         column, stride = pcodes_t[parents[q]], strides[q]
+        if stride == 0:
+            continue
         for r in range(n):
             v = column[r]
             if v < 0:
