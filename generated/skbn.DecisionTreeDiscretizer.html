@@ -8,7 +8,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>DecisionTreeDiscretizer &#8212; scikit-bayes 1.5.0.post1.dev12 documentation</title>
+    <title>DecisionTreeDiscretizer &#8212; scikit-bayes 1.5.0.post1.dev19 documentation</title>
   
   
   
@@ -45,7 +45,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=8878045cc6db502f8baf" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=8878045cc6db502f8baf" />
 
-    <script src="../_static/documentation_options.js?v=c0259857"></script>
+    <script src="../_static/documentation_options.js?v=d44e2132"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/design-tabs.js?v=f930bc37"></script>
@@ -122,8 +122,8 @@
       
     
     
-    <img src="../_static/logo.png" class="logo__image only-light" alt="scikit-bayes 1.5.0.post1.dev12 documentation - Home"/>
-    <img src="../_static/logo.png" class="logo__image only-dark pst-js-only" alt="scikit-bayes 1.5.0.post1.dev12 documentation - Home"/>
+    <img src="../_static/logo.png" class="logo__image only-light" alt="scikit-bayes 1.5.0.post1.dev19 documentation - Home"/>
+    <img src="../_static/logo.png" class="logo__image only-dark pst-js-only" alt="scikit-bayes 1.5.0.post1.dev19 documentation - Home"/>
   
   
 </a></div>
@@ -535,9 +535,10 @@ feature may carry signal through interactions not visible marginally.</p></li>
 criteria within the same transformer.  This is intentional but should
 be noted when interpreting feature importances or model explanations.</p>
 </div>
-<p>Missing values (<code class="docutils literal notranslate"><span class="pre">NaN</span></code>) are imputed with the per-feature median <strong>only</strong>
-during tree fitting; the same imputer is reused at transform time so that
-the binning of missing values is deterministic and consistent.</p>
+<p>Missing values (<code class="docutils literal notranslate"><span class="pre">NaN</span></code>) are imputed with the per-feature median, fitted on
+the training data with its sample weights, in <a class="reference internal" href="#skbn.DecisionTreeDiscretizer.fit" title="skbn.DecisionTreeDiscretizer.fit"><code class="xref py py-meth docutils literal notranslate"><span class="pre">fit()</span></code></a> and in
+<a class="reference internal" href="#skbn.DecisionTreeDiscretizer.transform" title="skbn.DecisionTreeDiscretizer.transform"><code class="xref py py-meth docutils literal notranslate"><span class="pre">transform()</span></code></a>. A feature without any observed value is mapped to a
+single interval.</p>
 <dl class="field-list">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><dl>
@@ -578,8 +579,7 @@ has feature names that are all strings.</p>
 indicates that the tree found no beneficial split; the <code class="docutils literal notranslate"><span class="pre">fallback</span></code>
 strategy is applied for those features.</p>
 </dd>
-<dt><strong>imputers_</strong><span class="classifier">list of SimpleImputer or None</span></dt><dd><p>Per-feature imputers fitted on NaN-containing features.  <code class="docutils literal notranslate"><span class="pre">None</span></code> for
-features without missing values.</p>
+<dt><strong>imputers_</strong><span class="classifier">list of SimpleImputer</span></dt><dd><p>Median imputer of each feature.</p>
 </dd>
 <dt><strong>fallback_discretizers_</strong><span class="classifier">list of KBinsDiscretizer or None</span></dt><dd><p>Fitted fallback discretizers for features with no tree split.
 <code class="docutils literal notranslate"><span class="pre">None</span></code> for features that were successfully split by the tree, or
