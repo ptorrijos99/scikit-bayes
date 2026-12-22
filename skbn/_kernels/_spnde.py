@@ -17,12 +17,15 @@ import numpy as np
 
 from ._runtime import (
     _BLOCK_ROWS,
+    _INTERNAL,
     DISCRETE,
     GAUSSIAN,
     _clamp,
     _find,
     _gaussian_ll,
+    _gaussian_ll_inverse,
     _Kernel,
+    _position_map,
 )
 from ._states import _augmented_keys, _histogram, _state_index
 
@@ -111,7 +114,8 @@ def count_tables(
         states, index = _state_index(keys, n_classes * n_combos[m])
         o = state_off[m]
         n_states = states.shape[0]
-        keys_out[o : o + n_states] = states
+        for t in range(n_states):  # Assigning the slice takes seconds to compile
+            keys_out[o + t] = states[t]
         rows_of = np.zeros(n_states, dtype=np.int64)
         for r in range(n):
             idx = index[r]
@@ -354,37 +358,23 @@ def dense_estimates(dense, log_hits, log_total, group_of):
             row[c] = _clamp(log_hits[int(row[c])] - total[group_of[c]])
 
 
-@nb.njit(cache=True)
-def _log_likelihood(s, j, r, codes, xg, disc, mean, var, logn, kind, voff, gidx):
-    """``log P(x_rj | state s)``, clamped as ``np.nan_to_num`` (the discrete
-    tables are clamped when they are built).
-
-    Used on the back-off paths that few samples take. It is called, not
-    inlined: inlined at the level of Numba's IR it made the loops of the
-    evaluation kernels 20 to 30 times slower, so the hot loops read the
-    tables directly."""
-    if kind[j] == DISCRETE:
-        code = codes[r, j]
-        if code < 0:
-            return 0.0
-        return disc[s, voff[j] + code]
-    if kind[j] == GAUSSIAN:
-        g = gidx[j]
-        return _gaussian_ll(xg[r, g], mean[s, g], var[s, g], logn[s, g])
+@nb.njit(**_INTERNAL, error_model="numpy")
+def _backoff_log_likelihood(r, c, j, inputs, tables):
+    """``log P(x_rj | c)`` of the class-level Naive Bayes, clamped as
+    ``np.nan_to_num`` (the discrete tables are clamped when they are built),
+    on the back-off paths that few samples take."""
+    if tables.kind[j] == DISCRETE:
+        code = inputs.codes[r, j]
+        return tables.b_disc[c, tables.voff[j] + code] if code >= 0 else 0.0
+    if tables.kind[j] == GAUSSIAN:
+        g = tables.gidx[j]
+        return _gaussian_ll(
+            inputs.xg[r, g],
+            tables.b_mean[c, g],
+            tables.b_var[c, g],
+            tables.b_logn[c, g],
+        )
     return 0.0
-
-
-@nb.njit(cache=True)
-def _light_buffers(codes, lo, hi, attrs, dcol, tcodes):
-    """Codes of the samples ``lo:hi`` in the column order of ``tcodes``, and
-    a buffer for the hits of a light state in every column."""
-    sample_codes = np.empty((hi - lo, tcodes.shape[1]), dtype=np.int64)
-    for a in range(attrs.shape[0]):
-        j = attrs[a]
-        if dcol[j] >= 0:
-            for r in range(lo, hi):
-                sample_codes[r - lo, dcol[j]] = codes[r, j]
-    return sample_codes, np.empty(tcodes.shape[1], dtype=np.int64)
 
 
 @nb.njit(cache=True, inline="always")
@@ -398,144 +388,6 @@ def _count_hits(s, count, loff, rows, tcodes, sample, hits):
         trow = tcodes[rows[t]]
         for col in range(hits.shape[0]):
             hits[col] += trow[col] == sample[col]
-
-
-@nb.njit(cache=True, inline="always")
-def _parent_state(
-    r, m, g, pcodes, punseen, parents, strides, pk_off, pk_keys, pk_count, skip
-):
-    """Parent key of component ``m`` (of group ``g``) for row ``r`` and the
-    training frequency of that parent instantiation (0 when the value of a
-    parent ``p`` with ``not skip[p]`` was never seen)."""
-    key = 0
-    unseen = False
-    for q in range(parents.shape[1]):
-        p = parents[m, q]
-        key += pcodes[r, p] * strides[m, q]
-        unseen |= punseen[r, p] and not skip[p]
-    pos = _find(pk_keys, pk_off[g], pk_off[g + 1], key)
-    freq = 0.0 if (pos < 0 or unseen) else pk_count[pos]
-    return key, freq
-
-
-@nb.njit(cache=True)
-def _class_children(
-    r,
-    m,
-    states,
-    rows_of,
-    totals,
-    class_hits,
-    codes,
-    xg,
-    parents,
-    count,
-    dense,
-    lut,
-    mean,
-    var,
-    logn,
-    kind,
-    gidx,
-    attrs,
-    dcol,
-    doff,
-    grp,
-):
-    """Add the children of component ``m`` for sample ``r`` to ``totals``,
-    for every class whose state ``states[c]`` was seen (dense row
-    ``rows_of[c]``, hits ``class_hits[c]`` of a light one). Each child is read
-    once for all the classes, and each class sums its children in order."""
-    n_dep = parents.shape[1]
-    n_classes = states.shape[0]
-    q = 0
-    for a in range(attrs.shape[0]):
-        j = attrs[a]
-        while q < n_dep and parents[m, q] < j:
-            q += 1
-        if q < n_dep and parents[m, q] == j:
-            continue
-        if kind[j] == DISCRETE:
-            code = codes[r, j]
-            if code < 0:
-                continue
-            column, gj, cj = doff[j] + code, grp[j], dcol[j]
-            for c in range(n_classes):
-                st = states[c]
-                if st < 0:
-                    continue
-                if rows_of[c] >= 0:
-                    totals[c] += dense[rows_of[c], column]
-                else:
-                    totals[c] += lut[int(count[st]), gj, class_hits[c, cj]]
-        else:
-            g = gidx[j]
-            x = xg[r, g]
-            for c in range(n_classes):
-                st = states[c]
-                if st >= 0:
-                    totals[c] += _gaussian_ll(x, mean[st, g], var[st, g], logn[st, g])
-
-
-@nb.njit(cache=True)
-def _two_class_children(
-    r,
-    m,
-    states,
-    rows_of,
-    totals,
-    class_hits,
-    codes,
-    xg,
-    parents,
-    count,
-    dense,
-    lut,
-    mean,
-    var,
-    logn,
-    kind,
-    gidx,
-    attrs,
-    dcol,
-    doff,
-    grp,
-):
-    """:func:`_class_children` for two classes, the sums kept in registers."""
-    n_dep = parents.shape[1]
-    s0, s1 = states[0], states[1]
-    d0, d1 = rows_of[0], rows_of[1]
-    t0, t1 = totals[0], totals[1]
-    q = 0
-    for a in range(attrs.shape[0]):
-        j = attrs[a]
-        while q < n_dep and parents[m, q] < j:
-            q += 1
-        if q < n_dep and parents[m, q] == j:
-            continue
-        if kind[j] == DISCRETE:
-            code = codes[r, j]
-            if code < 0:
-                continue
-            column, gj, cj = doff[j] + code, grp[j], dcol[j]
-            if s0 >= 0:
-                if d0 >= 0:
-                    t0 += dense[d0, column]
-                else:
-                    t0 += lut[int(count[s0]), gj, class_hits[0, cj]]
-            if s1 >= 0:
-                if d1 >= 0:
-                    t1 += dense[d1, column]
-                else:
-                    t1 += lut[int(count[s1]), gj, class_hits[1, cj]]
-        else:
-            g = gidx[j]
-            x = xg[r, g]
-            if s0 >= 0:
-                t0 += _gaussian_ll(x, mean[s0, g], var[s0, g], logn[s0, g])
-            if s1 >= 0:
-                t1 += _gaussian_ll(x, mean[s1, g], var[s1, g], logn[s1, g])
-    totals[0], totals[1] = t0, t1
 
 
 class SPnDETables(NamedTuple):
@@ -629,6 +481,327 @@ class SPnDETables(NamedTuple):
     nonzero: np.ndarray
 
 
+class _BlockChildren(NamedTuple):
+    """The children of the samples of a block, whatever the component: those of
+    a component are these without its super-parents. The evaluation reads them
+    from here, instead of testing the type and the value of every attribute
+    for every component and class."""
+
+    # Discrete children with a value seen in training, in the order of the
+    # attributes, shape (n_samples, n_features)
+    attr: np.ndarray
+    # Column of their value in ``dense``
+    column: np.ndarray
+    # Number of them before attribute ``j``, shape (n_samples, n_features + 1)
+    before: np.ndarray
+    # Columns in ``xg`` of the Gaussian children, in the order of the attributes
+    gauss: np.ndarray
+    # Number of them before attribute ``j``, shape (n_features + 1,)
+    gauss_before: np.ndarray
+    # Codes of the samples in the column order of ``tcodes``
+    sample_codes: np.ndarray
+
+
+@nb.njit(**_INTERNAL)
+def _block_children(lo, hi, codes, dcol, doff, gidx, attrs, n_columns):
+    """The :class:`_BlockChildren` of the samples ``lo:hi``."""
+    n, d = hi - lo, codes.shape[1]
+    attr = np.empty((n, d), dtype=np.int32)
+    column = np.empty((n, d), dtype=np.int32)
+    before = np.empty((n, d + 1), dtype=np.int32)
+    sample_codes = np.empty((n, n_columns), dtype=np.int64)
+    for i in range(n):
+        n_present = 0
+        for j in range(d):
+            before[i, j] = n_present
+            if dcol[j] < 0:
+                continue
+            code = codes[lo + i, j]
+            sample_codes[i, dcol[j]] = code
+            if code >= 0:
+                attr[i, n_present] = j
+                column[i, n_present] = doff[j] + code
+                n_present += 1
+        before[i, d] = n_present
+    gauss = np.empty(attrs.shape[0], dtype=np.int32)
+    gauss_before = np.zeros(d + 1, dtype=np.int32)
+    n_gauss = 0
+    for a in range(attrs.shape[0]):
+        if dcol[attrs[a]] < 0:
+            gauss[n_gauss] = gidx[attrs[a]]
+            for j in range(attrs[a] + 1, d + 1):
+                gauss_before[j] += 1
+            n_gauss += 1
+    return _BlockChildren(
+        attr, column, before, gauss[:n_gauss], gauss_before, sample_codes
+    )
+
+
+@nb.njit(**_INTERNAL)
+def _find_states(lo, m, inputs, tables, skip, min_count, act, states):
+    """State of every class for the samples of a block, from ``lo`` on, under
+    component ``m``, in ``states`` (-1 when it was never seen in training),
+    and in ``act`` whether the component takes part in the prediction of the
+    sample: whether the training frequency of its parent instantiation, 0
+    when the value of a parent ``p`` with ``not skip[p]`` was never seen,
+    reaches ``min_count``."""
+    pcodes, punseen = inputs.pcodes, inputs.punseen
+    parents, strides = tables.parents, tables.strides
+    state_keys, pk_keys, pk_count = tables.state_keys, tables.pk_keys, tables.pk_count
+    n_combos, g = tables.n_combos[m], tables.group[m]
+    s_lo, s_hi = tables.state_off[g], tables.state_off[g + 1]
+    p_lo, p_hi = tables.pk_off[g], tables.pk_off[g + 1]
+    n, n_classes = states.shape
+    n_dep = parents.shape[1]
+    state_of = _position_map(state_keys, s_lo, s_hi, n_classes * n_combos, n)
+    parent_of = _position_map(pk_keys, p_lo, p_hi, n_combos, n)
+    for i in range(n):
+        key = 0
+        unseen = False
+        for q in range(n_dep):
+            p = parents[m, q]
+            key += pcodes[lo + i, p] * strides[m, q]
+            unseen |= punseen[lo + i, p] and not skip[p]
+        if parent_of.shape[0]:
+            pos = parent_of[key]
+        else:
+            pos = _find(pk_keys, p_lo, p_hi, key)
+        freq = 0.0 if (pos < 0 or unseen) else pk_count[pos]
+        act[i] = freq >= min_count or n_dep == 0
+        for c in range(n_classes):
+            if state_of.shape[0]:
+                states[i, c] = state_of[c * n_combos + key]
+            else:
+                states[i, c] = _find(state_keys, s_lo, s_hi, c * n_combos + key)
+
+
+@nb.njit(cache=True, inline="always")
+def _sum_children(total, values, index, before, parents, m):
+    """``total`` plus ``values[index[k]]`` of the children ``k`` of a sample
+    that are not super-parents (sorted) of component ``m``, in order, given
+    the number ``before[j]`` of children before every attribute ``j``.
+    Unsigned indices: no check for negative ones at every read. Inlined: a
+    call with that many arrays costs as much as the sum."""
+    first = 0
+    for q in range(parents.shape[1]):
+        p = parents[m, q]
+        for k in range(np.uintp(first), np.uintp(before[p])):
+            total += values[np.uintp(index[k])]
+        first = before[p + 1]
+    for k in range(np.uintp(first), np.uintp(before[-1])):
+        total += values[np.uintp(index[k])]
+    return total
+
+
+@nb.njit(**_INTERNAL)
+def _add_discrete(m, tables, block, wanted, states, totals):
+    """Add to ``totals`` the discrete children of every sample in ``wanted``
+    and class whose state was seen."""
+    parents, count, drow, loff = tables.parents, tables.count, tables.drow, tables.loff
+    dense, rows, tcodes, lut = tables.dense, tables.rows, tables.tcodes, tables.lut
+    dcol, grp = tables.dcol, tables.grp
+    attr, column, before = block.attr, block.column, block.before
+    sample_codes = block.sample_codes
+    hits = np.empty(tcodes.shape[1], dtype=np.int64)
+    estimates = np.empty(dcol.shape[0])
+    any_light = False
+    for i in range(states.shape[0]):
+        for c in range(states.shape[1]):
+            s = states[i, c]
+            if s < 0 or not wanted[i]:
+                continue
+            if drow[s] < 0:
+                any_light = True
+                continue
+            totals[i, c] = _sum_children(
+                totals[i, c], dense[drow[s]], column[i], before[i], parents, m
+            )
+    if not any_light:
+        return
+    for i in range(states.shape[0]):
+        for c in range(states.shape[1]):
+            s = states[i, c]
+            if s < 0 or drow[s] >= 0 or not wanted[i]:
+                continue
+            _count_hits(s, count, loff, rows, tcodes, sample_codes[i], hits)
+            for k in range(before[i, before.shape[1] - 1]):
+                j = attr[i, k]
+                estimates[j] = lut[int(count[s]), grp[j], hits[dcol[j]]]
+            totals[i, c] = _sum_children(
+                totals[i, c], estimates, attr[i], before[i], parents, m
+            )
+
+
+@nb.njit(**_INTERNAL, error_model="numpy")
+def _add_gaussian(lo, m, xg, tables, block, wanted, states, totals):
+    """Add to ``totals`` the Gaussian children of every sample in ``wanted``
+    and class whose state was seen: the densities of every Gaussian
+    attribute, with vector instructions, and then the sum of those that are
+    not parents. The densities multiply by the inverse of the variance, taken
+    once per state and block, because a division costs more than the rest."""
+    parents, mean, var, logn = tables.parents, tables.mean, tables.var, tables.logn
+    gauss, before = block.gauss, block.gauss_before
+    terms = np.empty(xg.shape[1])
+    group = tables.group[m]
+    first = tables.state_off[group]
+    n_states = tables.state_off[group + 1] - first
+    inverse = np.empty((n_states, xg.shape[1]))
+    known = np.zeros(n_states, dtype=np.bool_)
+    for i in range(states.shape[0]):
+        if not wanted[i]:
+            continue
+        x = xg[lo + i]
+        for c in range(states.shape[1]):
+            s = states[i, c]
+            if s < 0:
+                continue
+            mu, inv, norm = mean[s], inverse[s - first], logn[s]
+            if not known[s - first]:
+                known[s - first] = True
+                for k in range(terms.shape[0]):
+                    inv[k] = 1.0 / var[s, k]
+            for k in range(terms.shape[0]):
+                terms[k] = _gaussian_ll_inverse(x[k], mu[k], inv[k], norm[k])
+            totals[i, c] = _sum_children(totals[i, c], terms, gauss, before, parents, m)
+
+
+@nb.njit(**_INTERNAL)
+def _add_unseen(r, c, m, inputs, tables, backoff, factors):
+    """Log-joint of sample ``r`` and class ``c`` under component ``m`` when
+    their state was never seen in training: the uninformed estimates of the
+    children, or those of the class-level Naive Bayes with ``backoff``. The
+    attributes with a single value add exactly 0 as children, so that every
+    component of a group gets the same. The root and every child go to
+    ``factors`` unless it is empty."""
+    parents, nonzero = tables.parents, tables.nonzero
+    n_dep = parents.shape[1]
+    total = tables.log_prior_unseen[tables.group[m]]
+    if factors.shape[0]:
+        factors[0] = total
+    q = 0
+    for a in range(nonzero.shape[0]):
+        j = nonzero[a]
+        while q < n_dep and parents[m, q] < j:
+            q += 1
+        if q < n_dep and parents[m, q] == j:
+            continue
+        ll = inputs.uninf[r, j]
+        if backoff:
+            ll = _backoff_log_likelihood(r, c, j, inputs, tables)
+        total += ll
+        if factors.shape[0]:
+            factors[1 + j - q] = ll
+    return total
+
+
+@nb.njit(**_INTERNAL)
+def _component_totals(
+    lo,
+    m,
+    inputs,
+    tables,
+    block,
+    skip,
+    min_count,
+    backoff,
+    inactive,
+    act,
+    states,
+    totals,
+):
+    """Log-joint ``log P_m(y, x)`` of the samples of a block, from ``lo`` on,
+    under component ``m``, in ``totals``, shape (n, n_classes), with ``act``
+    and ``states`` as :func:`_find_states` fills them. The samples that are
+    not in ``act`` get nothing, unless ``inactive``: they then get the joint
+    of the classes whose state was seen, and 0 for the others.
+
+    A state adds the root, its discrete children and its Gaussian ones, each
+    in the order of the attributes. Every pass is a function that goes over
+    the block, so that the tables, passed whole, are read once per block; a
+    single loop with every case runs several times slower.
+    """
+    root = tables.root
+    _find_states(lo, m, inputs, tables, skip, min_count, act, states)
+    wanted = act | inactive
+    for i in range(states.shape[0]):
+        if not wanted[i]:
+            continue
+        for c in range(states.shape[1]):
+            if states[i, c] >= 0:
+                totals[i, c] = root[states[i, c]]
+            elif act[i]:
+                totals[i, c] = _add_unseen(
+                    lo + i, c, m, inputs, tables, backoff, np.empty(0)
+                )
+            else:
+                totals[i, c] = 0.0
+    if tables.tcodes.shape[1]:
+        _add_discrete(m, tables, block, wanted, states, totals)
+    if block.gauss.shape[0]:
+        _add_gaussian(lo, m, inputs.xg, tables, block, wanted, states, totals)
+
+
+@nb.njit(**_INTERNAL)
+def _component_factors(
+    lo, m, inputs, tables, block, skip, min_count, backoff, act, states, out
+):
+    """:func:`_component_totals` with the factors apart, in ``out``, of zeros
+    and shape (n, n_classes, 1 + n_children): the root, and then the children
+    in the order of the attributes. The states seen get them in the samples
+    that are not in ``act`` too."""
+    parents, root, mean = tables.parents, tables.root, tables.mean
+    var, logn, kind, gidx = tables.var, tables.logn, tables.kind, tables.gidx
+    count, drow, loff, dense = tables.count, tables.drow, tables.loff, tables.dense
+    rows, tcodes, lut, attrs = tables.rows, tables.tcodes, tables.lut, tables.attrs
+    dcol, grp, doff = tables.dcol, tables.grp, tables.doff
+    codes, xg = inputs.codes, inputs.xg
+    n_dep = parents.shape[1]
+    hits = np.empty(tcodes.shape[1], dtype=np.int64)
+    factors = np.zeros(out.shape[2])
+    _find_states(lo, m, inputs, tables, skip, min_count, act, states)
+    for i in range(states.shape[0]):
+        r = lo + i
+        for c in range(states.shape[1]):
+            s = states[i, c]
+            if s < 0:
+                if act[i]:
+                    _add_unseen(r, c, m, inputs, tables, backoff, factors)
+                    for t in range(factors.shape[0]):
+                        out[i, c, t] = factors[t]
+                continue
+            out[i, c, 0] = root[s]
+            if drow[s] < 0:
+                _count_hits(s, count, loff, rows, tcodes, block.sample_codes[i], hits)
+            q = 0
+            for a in range(attrs.shape[0]):
+                j = attrs[a]
+                while q < n_dep and parents[m, q] < j:
+                    q += 1
+                if q < n_dep and parents[m, q] == j:
+                    continue
+                if kind[j] == GAUSSIAN:
+                    g = gidx[j]
+                    ll = _gaussian_ll(xg[r, g], mean[s, g], var[s, g], logn[s, g])
+                elif codes[r, j] < 0:
+                    continue
+                elif drow[s] >= 0:
+                    ll = dense[drow[s], doff[j] + codes[r, j]]
+                else:
+                    ll = lut[int(count[s]), grp[j], hits[dcol[j]]]
+                out[i, c, 1 + j - q] = ll
+
+
+@nb.njit(**_INTERNAL)
+def _naive_bayes_joint(r, inputs, tables, out):
+    """Naive Bayes joint of sample ``r`` for every class, in ``out``: the
+    prediction of the samples with no active component."""
+    for c in range(out.shape[0]):
+        total = tables.b_root[c]
+        for a in range(tables.nonzero.shape[0]):
+            total += _backoff_log_likelihood(r, c, tables.nonzero[a], inputs, tables)
+        out[c] = total
+
+
 @_Kernel
 def component_scores(inputs, tables, min_count, backoff, per_factor):
     """Log-joint ``log P_m(y, x)`` of every sample, class and component, from
@@ -641,292 +814,82 @@ def component_scores(inputs, tables, min_count, backoff, per_factor):
     Naive Bayes joint of the samples with no active component (zero for the
     others).
     """
-    # The fields are read once, by name: the loops below index plain arrays
-    codes = inputs.codes
-    xg = inputs.xg
-    uninf = inputs.uninf
-    pcodes = inputs.pcodes
-    punseen = inputs.punseen
-    parents = tables.parents
-    strides = tables.strides
-    n_combos = tables.n_combos
-    group = tables.group
-    state_off = tables.state_off
-    state_keys = tables.state_keys
-    root = tables.root
-    count = tables.count
-    drow = tables.drow
-    loff = tables.loff
-    dense = tables.dense
-    rows = tables.rows
-    tcodes = tables.tcodes
-    lut = tables.lut
-    mean = tables.mean
-    var = tables.var
-    logn = tables.logn
-    pk_off = tables.pk_off
-    pk_keys = tables.pk_keys
-    pk_count = tables.pk_count
-    log_prior_unseen = tables.log_prior_unseen
-    b_root = tables.b_root
-    b_disc = tables.b_disc
-    b_mean = tables.b_mean
-    b_var = tables.b_var
-    b_logn = tables.b_logn
-    kind = tables.kind
-    voff = tables.voff
-    gidx = tables.gidx
-    attrs = tables.attrs
-    dcol = tables.dcol
-    doff = tables.doff
-    grp = tables.grp
-    nonzero = tables.nonzero
-
-    n, n_features = codes.shape
-    n_models, n_dep = parents.shape
-    n_classes = b_root.shape[0]
+    n, n_features = inputs.codes.shape
+    n_models, n_dep = tables.parents.shape
+    n_classes = tables.b_root.shape[0]
     n_factors = 1 + n_features - n_dep if per_factor else 1
     out = np.zeros((n, n_classes, n_models, n_factors))
     active = np.empty((n, n_models), dtype=np.bool_)
     nb_jll = np.zeros((n, n_classes))
+    inactive = not per_factor  # Not a literal: it would be compiled apart
     no_skip = np.zeros(n_features, dtype=np.bool_)
     n_blocks = (n + _BLOCK_ROWS - 1) // _BLOCK_ROWS
     for b in nb.prange(n_blocks):
         lo, hi = b * _BLOCK_ROWS, min(n, (b + 1) * _BLOCK_ROWS)
-        sample_codes, hits = _light_buffers(codes, lo, hi, attrs, dcol, tcodes)
-        class_hits = np.empty((n_classes, hits.shape[0]), dtype=np.int64)
-        states = np.empty(n_classes, dtype=np.int64)
-        rows_of = np.empty(n_classes, dtype=np.int64)
-        totals = np.empty(n_classes)
+        children = _block_children(
+            lo,
+            hi,
+            inputs.codes,
+            tables.dcol,
+            tables.doff,
+            tables.gidx,
+            tables.attrs,
+            tables.tcodes.shape[1],
+        )
+        act = np.empty(hi - lo, dtype=np.bool_)
+        states = np.empty((hi - lo, n_classes), dtype=np.int64)
+        totals = np.empty((hi - lo, n_classes))
         for m in range(n_models):
-            grp_m = group[m]
-            for r in range(lo, hi):
-                key, freq = _parent_state(
-                    r,
+            if per_factor:
+                _component_factors(
+                    lo,
                     m,
-                    grp_m,
-                    pcodes,
-                    punseen,
-                    parents,
-                    strides,
-                    pk_off,
-                    pk_keys,
-                    pk_count,
+                    inputs,
+                    tables,
+                    children,
                     no_skip,
+                    min_count,
+                    backoff,
+                    act,
+                    states,
+                    out[lo:hi, :, m],
                 )
-                act = freq >= min_count or n_dep == 0
-                active[r, m] = act
+            else:
+                _component_totals(
+                    lo,
+                    m,
+                    inputs,
+                    tables,
+                    children,
+                    no_skip,
+                    min_count,
+                    backoff,
+                    inactive,
+                    act,
+                    states,
+                    totals,
+                )
+            for r in range(lo, hi):
+                active[r, m] = act[r - lo]
                 if not per_factor:
-                    # As in pooled_scores: the states of every class, then
-                    # each child read once for all of them
                     for c in range(n_classes):
-                        st = _find(
-                            state_keys,
-                            state_off[grp_m],
-                            state_off[grp_m + 1],
-                            c * n_combos[m] + key,
-                        )
-                        states[c] = st
-                        if st >= 0:
-                            rows_of[c] = drow[st]
-                            totals[c] = root[st]
-                            if drow[st] < 0:
-                                _count_hits(
-                                    st,
-                                    count,
-                                    loff,
-                                    rows,
-                                    tcodes,
-                                    sample_codes[r - lo],
-                                    class_hits[c],
-                                )
-                    if n_classes == 2:
-                        _two_class_children(
-                            r,
-                            m,
-                            states,
-                            rows_of,
-                            totals,
-                            class_hits,
-                            codes,
-                            xg,
-                            parents,
-                            count,
-                            dense,
-                            lut,
-                            mean,
-                            var,
-                            logn,
-                            kind,
-                            gidx,
-                            attrs,
-                            dcol,
-                            doff,
-                            grp,
-                        )
-                    else:
-                        _class_children(
-                            r,
-                            m,
-                            states,
-                            rows_of,
-                            totals,
-                            class_hits,
-                            codes,
-                            xg,
-                            parents,
-                            count,
-                            dense,
-                            lut,
-                            mean,
-                            var,
-                            logn,
-                            kind,
-                            gidx,
-                            attrs,
-                            dcol,
-                            doff,
-                            grp,
-                        )
-                    for c in range(n_classes):
-                        if states[c] >= 0:
-                            out[r, c, m, 0] = totals[c]
-                        elif act:
-                            total = log_prior_unseen[grp_m]
-                            q = 0
-                            for a in range(nonzero.shape[0]):
-                                j = nonzero[a]
-                                while q < n_dep and parents[m, q] < j:
-                                    q += 1
-                                if q < n_dep and parents[m, q] == j:
-                                    continue
-                                if backoff:
-                                    total += _log_likelihood(
-                                        c,
-                                        j,
-                                        r,
-                                        codes,
-                                        xg,
-                                        b_disc,
-                                        b_mean,
-                                        b_var,
-                                        b_logn,
-                                        kind,
-                                        voff,
-                                        gidx,
-                                    )
-                                else:
-                                    total += uninf[r, j]
-                            out[r, c, m, 0] = total
-                    continue
-                for c in range(n_classes):
-                    s = _find(
-                        state_keys,
-                        state_off[grp_m],
-                        state_off[grp_m + 1],
-                        c * n_combos[m] + key,
-                    )
-                    if s >= 0:
-                        # Children with a single value, or a value unseen in
-                        # training, contribute 0 and are skipped
-                        if drow[s] < 0:
-                            _count_hits(
-                                s, count, loff, rows, tcodes, sample_codes[r - lo], hits
-                            )
-                        total = root[s]
-                        out[r, c, m, 0] = total
-                        q = 0
-                        for a in range(attrs.shape[0]):
-                            j = attrs[a]
-                            while q < n_dep and parents[m, q] < j:
-                                q += 1
-                            if q < n_dep and parents[m, q] == j:
-                                continue
-                            if kind[j] == DISCRETE:
-                                code = codes[r, j]
-                                if code < 0:
-                                    continue
-                                if drow[s] >= 0:
-                                    ll = dense[drow[s], doff[j] + code]
-                                else:
-                                    ll = lut[int(count[s]), grp[j], hits[dcol[j]]]
-                            else:
-                                g = gidx[j]
-                                ll = _gaussian_ll(
-                                    xg[r, g], mean[s, g], var[s, g], logn[s, g]
-                                )
-                            if per_factor:
-                                out[r, c, m, 1 + j - q] = ll
-                            else:
-                                total += ll
-                        if not per_factor:
-                            out[r, c, m, 0] = total
-                    elif act:
-                        total = log_prior_unseen[grp_m]
-                        out[r, c, m, 0] = total
-                        q = 0
-                        for a in range(nonzero.shape[0]):
-                            j = nonzero[a]
-                            while q < n_dep and parents[m, q] < j:
-                                q += 1
-                            if q < n_dep and parents[m, q] == j:
-                                continue
-                            if backoff:
-                                ll = _log_likelihood(
-                                    c,
-                                    j,
-                                    r,
-                                    codes,
-                                    xg,
-                                    b_disc,
-                                    b_mean,
-                                    b_var,
-                                    b_logn,
-                                    kind,
-                                    voff,
-                                    gidx,
-                                )
-                            else:
-                                ll = uninf[r, j]
-                            if per_factor:
-                                out[r, c, m, 1 + j - q] = ll
-                            else:
-                                total += ll
-                        if not per_factor:
-                            out[r, c, m, 0] = total
+                        out[r, c, m, 0] = totals[r - lo, c]
         for r in range(lo, hi):
-            if active[r].any():
-                continue
-            for c in range(n_classes):
-                total = b_root[c]
-                for a in range(nonzero.shape[0]):
-                    total += _log_likelihood(
-                        c,
-                        nonzero[a],
-                        r,
-                        codes,
-                        xg,
-                        b_disc,
-                        b_mean,
-                        b_var,
-                        b_logn,
-                        kind,
-                        voff,
-                        gidx,
-                    )
-                nb_jll[r, c] = total
+            if not active[r].any():
+                _naive_bayes_joint(r, inputs, tables, nb_jll[r])
     return out, active, nb_jll
 
 
 @_Kernel
-def pooled_scores(inputs, tables, min_count, backoff, geometric):
+def pooled_scores(inputs, tables, min_count, backoff, geometric, scale, shift):
     """Pooled score of every sample and class, shape (n, n_classes), from the
     :class:`EvaluationInputs` of the samples and the :class:`SPnDETables` of
     the ensemble.
 
     The arithmetic pool is ``log mean_m P_m(y, x)`` and the geometric one
-    ``mean_m log P_m(y, x)``, over the active components; samples with no
-    active component get the Naive Bayes joint. Equals pooling the output of
+    ``scale * mean_m (log P_m(y, x) + shift[y, m])``, over the active
+    components (an empty ``shift`` stands for zeros); samples with no active
+    component get the Naive Bayes joint. Equals pooling the output of
     :func:`component_scores` without materialising it.
 
     The components of a group (``group[m]``) differ only in which attributes
@@ -936,57 +899,18 @@ def pooled_scores(inputs, tables, min_count, backoff, geometric):
     order; a component is left out of the pool of a sample whose value of
     one of its constant parents was never seen.
     """
-    # The fields are read once, by name: the loops below index plain arrays
-    codes = inputs.codes
-    xg = inputs.xg
-    uninf = inputs.uninf
-    pcodes = inputs.pcodes
-    punseen = inputs.punseen
-    parents = tables.parents
-    strides = tables.strides
-    n_combos = tables.n_combos
-    group = tables.group
-    rep = tables.rep
-    const = tables.const
-    state_off = tables.state_off
-    state_keys = tables.state_keys
-    root = tables.root
-    count = tables.count
-    drow = tables.drow
-    loff = tables.loff
-    dense = tables.dense
-    rows = tables.rows
-    tcodes = tables.tcodes
-    lut = tables.lut
-    mean = tables.mean
-    var = tables.var
-    logn = tables.logn
-    pk_off = tables.pk_off
-    pk_keys = tables.pk_keys
-    pk_count = tables.pk_count
-    log_prior_unseen = tables.log_prior_unseen
-    b_root = tables.b_root
-    b_disc = tables.b_disc
-    b_mean = tables.b_mean
-    b_var = tables.b_var
-    b_logn = tables.b_logn
-    kind = tables.kind
-    voff = tables.voff
-    gidx = tables.gidx
-    attrs = tables.attrs
-    dcol = tables.dcol
-    doff = tables.doff
-    grp = tables.grp
-    nonzero = tables.nonzero
-
-    n, n_features = codes.shape
+    parents, group, rep = tables.parents, tables.group, tables.rep
+    const, punseen = tables.const, inputs.punseen
+    n = punseen.shape[0]
     n_models, n_dep = parents.shape
     n_groups = rep.shape[0]
-    n_classes = b_root.shape[0]
+    n_classes = tables.b_root.shape[0]
     scores = np.empty((n, n_classes))
     # With groups, the arithmetic pool keeps the term exp(score - peak) of
     # every group and sample (see below)
     reuse = n_groups < n_models and not geometric
+    inactive = n < 0  # Never; a literal would be compiled apart
+    shifted = shift.shape[0] > 0
     # Samples per block, so that the scores (and terms) of the groups stay
     # within 32 MB
     size = n_groups * n_classes * (3 if reuse else 1)
@@ -996,136 +920,32 @@ def pooled_scores(inputs, tables, min_count, backoff, geometric):
         lo, hi = b * block, min(n, (b + 1) * block)
         group_score = np.empty((n_groups, hi - lo, n_classes))
         group_active = np.empty((n_groups, hi - lo), dtype=np.bool_)
-        sample_codes, hits = _light_buffers(codes, lo, hi, attrs, dcol, tcodes)
-        class_hits = np.empty((n_classes, hits.shape[0]), dtype=np.int64)
-        states = np.empty(n_classes, dtype=np.int64)
-        rows_of = np.empty(n_classes, dtype=np.int64)
-        totals = np.empty(n_classes)
-        for grp_m in range(n_groups):
-            m = rep[grp_m]
-            for r in range(lo, hi):
-                i = r - lo
-                key, freq = _parent_state(
-                    r,
-                    m,
-                    grp_m,
-                    pcodes,
-                    punseen,
-                    parents,
-                    strides,
-                    pk_off,
-                    pk_keys,
-                    pk_count,
-                    const,
-                )
-                act = freq >= min_count or n_dep == 0
-                group_active[grp_m, i] = act
-                if not act:
-                    continue
-                # The states of every class, then their children read once
-                # for all the classes: the sums of the classes, each in the
-                # order of the children, do not wait on each other
-                for c in range(n_classes):
-                    st = _find(
-                        state_keys,
-                        state_off[grp_m],
-                        state_off[grp_m + 1],
-                        c * n_combos[m] + key,
-                    )
-                    states[c] = st
-                    if st >= 0:
-                        rows_of[c] = drow[st]
-                        totals[c] = root[st]
-                        if drow[st] < 0:
-                            _count_hits(
-                                st,
-                                count,
-                                loff,
-                                rows,
-                                tcodes,
-                                sample_codes[i],
-                                class_hits[c],
-                            )
-                if n_classes == 2:
-                    _two_class_children(
-                        r,
-                        m,
-                        states,
-                        rows_of,
-                        totals,
-                        class_hits,
-                        codes,
-                        xg,
-                        parents,
-                        count,
-                        dense,
-                        lut,
-                        mean,
-                        var,
-                        logn,
-                        kind,
-                        gidx,
-                        attrs,
-                        dcol,
-                        doff,
-                        grp,
-                    )
-                else:
-                    _class_children(
-                        r,
-                        m,
-                        states,
-                        rows_of,
-                        totals,
-                        class_hits,
-                        codes,
-                        xg,
-                        parents,
-                        count,
-                        dense,
-                        lut,
-                        mean,
-                        var,
-                        logn,
-                        kind,
-                        gidx,
-                        attrs,
-                        dcol,
-                        doff,
-                        grp,
-                    )
-                for c in range(n_classes):
-                    if states[c] >= 0:
-                        group_score[grp_m, i, c] = totals[c]
-                        continue
-                    # The attributes with a single value add exactly 0 as
-                    # children, so every component of the group gets this
-                    total = log_prior_unseen[grp_m]
-                    q = 0
-                    for a in range(nonzero.shape[0]):
-                        j = nonzero[a]
-                        while q < n_dep and parents[m, q] < j:
-                            q += 1
-                        if q < n_dep and parents[m, q] == j:
-                            continue
-                        if backoff:
-                            total += _log_likelihood(
-                                c,
-                                j,
-                                r,
-                                codes,
-                                xg,
-                                b_disc,
-                                b_mean,
-                                b_var,
-                                b_logn,
-                                kind,
-                                voff,
-                                gidx,
-                            )
-                        else:
-                            total += uninf[r, j]
-                    group_score[grp_m, i, c] = total
+        children = _block_children(
+            lo,
+            hi,
+            inputs.codes,
+            tables.dcol,
+            tables.doff,
+            tables.gidx,
+            tables.attrs,
+            tables.tcodes.shape[1],
+        )
+        states = np.empty((hi - lo, n_classes), dtype=np.int64)
+        for g in range(n_groups):
+            _component_totals(
+                lo,
+                rep[g],
+                inputs,
+                tables,
+                children,
+                const,
+                min_count,
+                backoff,
+                inactive,
+                group_active[g],
+                states,
+                group_score[g],
+            )
         # Pool the components in their order. The term exp(score - peak) of
         # a group is kept until the peak moves, for the other components of
         # the group: the same operands give the same term
@@ -1151,7 +971,7 @@ def pooled_scores(inputs, tables, min_count, backoff, geometric):
                 for c in range(n_classes):
                     total = group_score[grp_m, i, c]
                     if geometric:
-                        acc[i, c] += total
+                        acc[i, c] += total + shift[c, m] if shifted else total
                     elif total > peak[i, c]:
                         # Running log-sum-exp, rescaled to the largest term
                         acc[i, c] = acc[i, c] * np.exp(peak[i, c] - total) + 1.0
@@ -1167,27 +987,12 @@ def pooled_scores(inputs, tables, min_count, backoff, geometric):
                             acc[i, c] += term[grp_m, i, c]
         for r in range(lo, hi):
             i = r - lo
+            if n_active[i] == 0:
+                _naive_bayes_joint(r, inputs, tables, scores[r])
+                continue
             for c in range(n_classes):
-                if n_active[i] == 0:
-                    total = b_root[c]
-                    for a in range(nonzero.shape[0]):
-                        total += _log_likelihood(
-                            c,
-                            nonzero[a],
-                            r,
-                            codes,
-                            xg,
-                            b_disc,
-                            b_mean,
-                            b_var,
-                            b_logn,
-                            kind,
-                            voff,
-                            gidx,
-                        )
-                    scores[r, c] = total
-                elif geometric:
-                    scores[r, c] = acc[i, c] / n_active[i]
+                if geometric:
+                    scores[r, c] = scale * (acc[i, c] / n_active[i])
                 else:
                     scores[r, c] = peak[i, c] + np.log(acc[i, c]) - np.log(n_active[i])
     return scores

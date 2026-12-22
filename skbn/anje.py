@@ -1005,16 +1005,6 @@ def _root_log_marginals(model):
     return marg_g[:, t.group]
 
 
-def _geometric_scores(jll, active, nb_jll):
-    """Mean of the active components' log-joints (log geometric mean)."""
-    n_active = active.sum(axis=1)
-    scores = np.where(active[:, None, :], jll, 0.0).sum(axis=2)
-    scores /= np.maximum(n_active, 1)[:, None]
-    fallback = n_active == 0
-    scores[fallback] = nb_jll[fallback]
-    return scores
-
-
 class GaussianAnJE(_BaseAnDE):
     """
     Averaged (n+1)-Join Estimator on the factors of the SPnDEs [Generative].
@@ -1180,17 +1170,22 @@ class GaussianAnJE(_BaseAnDE):
         check_is_fitted(self, attributes=["classes_", "ensemble_"])
         X = _validate_input(self, X, reset=False)
         root, child = _join_exponents(self.n_features_in_, self.n_dependence)
-        log_marginals = _root_log_marginals(self)
-        n_classes, n_models = len(self.classes_), len(self.ensemble_)
-        n_terms = 1 + self.n_features_in_ - self.n_dependence
-        out = np.empty((X.shape[0], n_classes))
-        for rows in _row_chunks(X.shape[0], n_classes * n_models * n_terms):
-            ll, _, active, nb_jll = self._jll_per_model(X[rows], per_factor=True)
-            jll = root * (ll[..., 0] - log_marginals) + child * ll[..., 1:].sum(axis=3)
-            scores = _geometric_scores(jll, active, nb_jll)
-            scores[active.any(axis=1)] += self.backoff_.class_log_prior_
-            out[rows] = self._normalize(scores)
-        return out
+        # The geometric pool of the SPnDEs with every root raised to
+        # root / child, and the pool to child (that of a component without
+        # children is its root)
+        child = child or 1.0
+        tables = self._tables._replace(
+            root=self._tables.root * (root / child),
+            log_prior_unseen=self._tables.log_prior_unseen * (root / child),
+        )
+        shift = self.backoff_.class_log_prior_[:, None] - root * _root_log_marginals(
+            self
+        )
+        return self._normalize(
+            self._pooled_scores(
+                X, True, tables, child, np.ascontiguousarray(shift / child)
+            )
+        )
 
 
 class GaussianALR(WeightedAnDE):

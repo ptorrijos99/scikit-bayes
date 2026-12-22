@@ -670,7 +670,7 @@ class _BaseAnDE(_LabelInputMixin, _ChildEncodingMixin, ClassifierMixin, BaseEsti
         # Discrete children: log((N(s, v) + alpha) / (N(s) + alpha * card))
         if use_fast:
             dense_count = count[drow >= 0]
-            with np.errstate(divide="ignore"):
+            with np.errstate(divide="ignore", invalid="ignore"):
                 log_hits = np.log(np.arange(n_samples + 1, dtype=float) + alpha)
                 log_total = np.log(dense_count[:, None] + alpha * group_cards[None, :])
                 light = np.arange(_MAX_LIGHT + 1, dtype=float)
@@ -837,17 +837,21 @@ class _BaseAnDE(_LabelInputMixin, _ChildEncodingMixin, ClassifierMixin, BaseEsti
             )
         return (out if per_factor else out[..., 0]), inputs.pcodes, active, nb_jll
 
-    def _pooled_scores(self, X, geometric):
+    def _pooled_scores(self, X, geometric, tables=None, scale=1.0, shift=None):
         """Arithmetic or geometric pool of the components' joints for a
         validated ``X``, with the Naive Bayes fallback, shape
-        (n_samples, n_classes)."""
+        (n_samples, n_classes). ``tables`` replaces those of the model, and
+        ``scale`` and ``shift`` apply to the geometric pool as in
+        :func:`pooled_scores`."""
         with _threads(self.n_jobs):
             return pooled_scores(
                 self._evaluation_inputs(X),
-                self._tables,
+                self._tables if tables is None else tables,
                 max(self.min_parent_count, 1),
                 self.unseen_state == "backoff",
                 geometric,
+                scale,
+                np.zeros((0, 0)) if shift is None else shift,
             )
 
     @staticmethod

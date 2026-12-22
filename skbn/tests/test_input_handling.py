@@ -3,12 +3,16 @@
 # Authors: scikit-bayes developers
 # SPDX-License-Identifier: BSD-3-Clause
 
+import warnings
+
+import numba as nb
 import numpy as np
 import pytest
 from numpy.testing import assert_allclose
+from sklearn.base import clone
 from sklearn.naive_bayes import BernoulliNB, CategoricalNB
 
-from skbn import ALR, KDB, TAN, AnDE, AnJE, MixedNB, WeightedAnDE
+from skbn import ALR, KDB, TAN, AnDE, AnJE, GaussianAnJE, MixedNB, WeightedAnDE
 from skbn._core import _auto_type, _auto_types
 
 ENSEMBLES = [
@@ -204,3 +208,31 @@ def test_types_from_one_pass_are_those_of_the_column_rule(dtype, n_samples):
         assert typed == expected
     if n_samples == 400 and dtype is np.float64:
         assert set(expected) == {None, "bernoulli", "categorical", "gaussian"}
+
+
+@pytest.mark.parametrize("alpha", [0.0, 1.0])
+@pytest.mark.parametrize(
+    "estimator",
+    [
+        MixedNB(),
+        AnDE(),
+        AnDE(n_dependence=0),
+        AnDE(unseen_state="backoff"),
+        GaussianAnJE(),
+        TAN(),
+        KDB(k=2),
+    ],
+    ids=repr,
+)
+def test_degenerate_estimates_and_far_values_do_not_warn(estimator, alpha):
+    # Zero counts without smoothing and values whose square overflows are
+    # handled (a clamped log-likelihood), so NumPy must not warn about them
+    rng = np.random.RandomState(0)
+    y = rng.randint(0, 2, 60)
+    X = np.column_stack([rng.normal(size=60), rng.randint(0, 4, 60) * y, y])
+    X_test = np.vstack([X, [[1e200, 0, 1], [-1e200, 3, 0]]])
+    with warnings.catch_warnings():
+        if not nb.config.DISABLE_JIT:  # Compiled code does not warn
+            warnings.simplefilter("error")
+        proba = clone(estimator).set_params(alpha=alpha).fit(X, y).predict_proba(X_test)
+    np.testing.assert_allclose(proba.sum(axis=1), 1)

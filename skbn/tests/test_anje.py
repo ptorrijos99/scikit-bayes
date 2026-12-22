@@ -396,16 +396,23 @@ def test_gaussian_anje_keeps_continuous_children_gaussian():
     assert not np.allclose(gaussian[0], gaussian[1])
 
 
-@pytest.mark.parametrize("n", [0, 1, 2])
-def test_gaussian_alr_with_unit_weights_is_gaussian_anje(n):
+@pytest.mark.parametrize("min_parent_count", [1, 30, 1000])
+@pytest.mark.parametrize("n", [0, 1, 2, 4])  # 4: a component without children
+def test_gaussian_alr_with_unit_weights_is_gaussian_anje(n, min_parent_count):
     rng = np.random.RandomState(0)
     X = np.column_stack([rng.normal(size=200), rng.randint(0, 3, size=(200, 3))])
     y = (X[:, 0] > 0).astype(int) + (X[:, 1] == 2)
-    kwargs = dict(n_dependence=n, categorical_features=[1, 2, 3])
+    kwargs = dict(
+        n_dependence=n,
+        categorical_features=[1, 2, 3],
+        min_parent_count=min_parent_count,
+    )
     alr = GaussianALR(max_iter=1, **kwargs).fit(X, y)
     alr.coef_theta_ = np.ones_like(alr.coef_theta_)
-    expected = GaussianAnJE(**kwargs).fit(X, y).predict_log_proba(X)
-    assert_allclose(alr.predict_log_proba(X), expected, atol=1e-10)
+    # Values never seen in training, and missing ones
+    X_test = np.vstack([X, [[0.5, 7, 0, 1], [np.nan, 1, 2, 0], [9.0, 7, np.nan, 7]]])
+    expected = GaussianAnJE(**kwargs).fit(X, y).predict_log_proba(X_test)
+    assert_allclose(alr.predict_log_proba(X_test), expected, atol=1e-10)
 
 
 def test_gaussian_alr_gradient_matches_finite_differences():
