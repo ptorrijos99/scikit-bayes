@@ -43,6 +43,7 @@ from sklearn.utils.validation import check_is_fitted
 
 from ._core import (
     _AttributeEncoder,
+    _check_disjoint_types,
     _check_label_types,
     _cut_points,
     _feature_indices,
@@ -90,6 +91,16 @@ _MAX_CACHED_ROWS = 1 << 27
 _ZAIDI_FTOL = 1e7 * np.finfo(float).eps
 _ZAIDI_GTOL = 1e-33
 _ZAIDI_MAXCOR = 5
+
+
+def _objective_pieces(n_cells, n_entries):
+    """Pieces in which :func:`join_objective` splits ``n_cells`` pairs of a
+    sample and a join, each with a gradient of ``n_entries``: between 16 and 64
+    with work enough for a thread and for its gradient, or a single one when
+    the table is too large for 16. It does not depend on the number of
+    threads, and so neither do the weights."""
+    n_pieces = min(64, n_cells // (10**5 + 20 * n_entries))
+    return n_pieces if n_pieces >= 16 else 1
 
 
 class AnJE(_LabelInputMixin, ClassifierMixin, BaseEstimator):
@@ -276,17 +287,15 @@ class AnJE(_LabelInputMixin, ClassifierMixin, BaseEstimator):
         )
         labelled = _label_feature_indices(self)
         _check_label_types(labelled, gaussian)
+        discrete = _feature_indices(
+            self.categorical_features, n_features, "categorical_features"
+        ) + _feature_indices(self.bernoulli_features, n_features, "bernoulli_features")
+        _check_disjoint_types(discrete + gaussian)
         self._encoder = _AttributeEncoder(
             self.n_bins,
             self.strategy,
             gaussian_features=gaussian,
-            discrete_features=_feature_indices(
-                self.categorical_features, n_features, "categorical_features"
-            )
-            + _feature_indices(
-                self.bernoulli_features, n_features, "bernoulli_features"
-            )
-            + labelled,
+            discrete_features=discrete + labelled,
         )
         codes = self._encoder.fit_transform(X, y_idx, dtype=np.int32, sample_weight=sw)
 
@@ -600,9 +609,9 @@ class ALR(AnJE):
 
     n_jobs : int, default=None
         Number of threads used to count the n-joins and to evaluate the
-        objective. ``None`` means 1 unless in a
-        :obj:`joblib.parallel_backend` context. ``-1`` means using all
-        processors.
+        objective; the weights are the same whatever its value. ``None``
+        means 1 unless in a :obj:`joblib.parallel_backend` context. ``-1``
+        means using all processors.
 
     Attributes
     ----------
@@ -799,6 +808,7 @@ class ALR(AnJE):
             *self._cell_args(),
             rows,
             table,
+            _objective_pieces(len(y_idx) * len(self.joins_), table.size),
             get_num_threads(),
             sw,
         )

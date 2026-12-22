@@ -1240,15 +1240,7 @@ class WeightedAnDE(AnDE):
                         vstride = self._value_stride[m, 0]
                         vcodes = keys // vstride if vstride else np.zeros_like(keys)
                         _, pv = self._decode_parent_keys(m, vcodes)
-                        pval_rows.append(
-                            np.array(
-                                [
-                                    pv[r, 0] if pv.shape[1] == 1 else tuple(pv[r])
-                                    for r in range(len(keys))
-                                ],
-                                dtype=object,
-                            )
-                        )
+                        pval_rows.append(pv[:, 0] if len(parents) == 1 else pv)
                 weights = (
                     np.vstack(weight_blocks)
                     if weight_blocks
@@ -1267,6 +1259,11 @@ class WeightedAnDE(AnDE):
                 idx_vals = [table.parents]
                 idx_names = ["parents"]
                 if pvals is not None:
+                    if pvals.ndim == 2:
+                        # A tuple per row, in an array of one dimension
+                        rows = np.empty(len(pvals), dtype=object)
+                        rows[:] = [tuple(row) for row in pvals]
+                        pvals = rows
                     idx_vals.append(pvals)
                     idx_names.append("parent_value")
                 return _table_frame(weights, idx_vals, idx_names, columns)

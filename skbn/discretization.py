@@ -56,9 +56,10 @@ class DecisionTreeDiscretizer(OneToOneFeatureMixin, TransformerMixin, BaseEstima
         criteria within the same transformer.  This is intentional but should
         be noted when interpreting feature importances or model explanations.
 
-    Missing values (``NaN``) are imputed with the per-feature median **only**
-    during tree fitting; the same imputer is reused at transform time so that
-    the binning of missing values is deterministic and consistent.
+    Missing values (``NaN``) are imputed with the per-feature median, fitted on
+    the training data with its sample weights, in :meth:`fit` and in
+    :meth:`transform`. A feature without any observed value is mapped to a
+    single interval.
 
     Parameters
     ----------
@@ -97,9 +98,8 @@ class DecisionTreeDiscretizer(OneToOneFeatureMixin, TransformerMixin, BaseEstima
         Sorted split thresholds for each feature ``i``.  An empty array
         indicates that the tree found no beneficial split; the ``fallback``
         strategy is applied for those features.
-    imputers_ : list of SimpleImputer or None
-        Per-feature imputers fitted on NaN-containing features.  ``None`` for
-        features without missing values.
+    imputers_ : list of SimpleImputer
+        Median imputer of each feature.
     fallback_discretizers_ : list of KBinsDiscretizer or None
         Fitted fallback discretizers for features with no tree split.
         ``None`` for features that were successfully split by the tree, or
@@ -214,9 +214,8 @@ class DecisionTreeDiscretizer(OneToOneFeatureMixin, TransformerMixin, BaseEstima
             tree_min_weight_frac = min(0.5, float(self.min_samples_leaf))
 
         for i in range(self.n_features_in_):
-            xi = X[:, i].reshape(-1, 1)
-            imputer = self._fit_imputer(xi)
-            xi_clean = imputer.transform(xi) if imputer is not None else xi
+            imputer = _fit_imputer(X[:, [i]], sw)
+            xi_clean = _impute(imputer, X[:, i]).reshape(-1, 1)
 
             if can_split:
                 tree = DecisionTreeClassifier(
@@ -271,12 +270,7 @@ class DecisionTreeDiscretizer(OneToOneFeatureMixin, TransformerMixin, BaseEstima
         X_out = np.empty_like(X, dtype=X.dtype)
 
         for i in range(self.n_features_in_):
-            xi = X[:, i].copy()
-            imputer = self.imputers_[i]
-
-            if imputer is not None:
-                xi = imputer.transform(xi.reshape(-1, 1)).ravel()
-
+            xi = _impute(self.imputers_[i], X[:, i])
             thresholds = self.thresholds_[i]
 
             if thresholds.size > 0:
@@ -338,27 +332,34 @@ class DecisionTreeDiscretizer(OneToOneFeatureMixin, TransformerMixin, BaseEstima
         discretizer.fit(xi, **fit_kwargs)
         return discretizer
 
-    @staticmethod
-    def _fit_imputer(xi):
-        """Return a fitted median imputer for *xi*, or ``None`` if not needed.
 
-        Parameters
-        ----------
-        xi : ndarray of shape (n_samples, 1)
-            Single-feature column, potentially containing ``NaN``.
+def _fit_imputer(xi, sample_weight=None):
+    """Imputer of the median of a column ``xi`` of shape (n_samples, 1), with
+    the optional positive ``sample_weight`` (0 when no value is observed)."""
+    from sklearn.impute import SimpleImputer
 
-        Returns
-        -------
-        imputer : SimpleImputer or None
-        """
-        if not np.isnan(xi).any():
-            return None
+    imputer = SimpleImputer(strategy="median", keep_empty_features=True).fit(xi)
+    observed = ~np.isnan(xi[:, 0])
+    if sample_weight is not None and observed.any():
+        x, w = xi[observed, 0], sample_weight[observed]
+        order = np.argsort(x)
+        x, cum = x[order], np.cumsum(w[order])
+        half = cum[-1] / 2
+        # With integer weights, the median of the repeated values
+        imputer.statistics_[0] = (
+            x[np.searchsorted(cum, half, side="left")]
+            + x[min(np.searchsorted(cum, half, side="right"), len(x) - 1)]
+        ) / 2
+    return imputer
 
-        from sklearn.impute import SimpleImputer
 
-        imputer = SimpleImputer(strategy="median")
-        imputer.fit(xi)
-        return imputer
+def _impute(imputer, xi):
+    """The 1-D column ``xi`` with its missing values imputed."""
+    # Models pickled with 1.5.0 have no imputer for the columns that were
+    # complete in training
+    if imputer is None or not np.isnan(xi).any():
+        return xi
+    return imputer.transform(xi.reshape(-1, 1)).ravel()
 
 
 def _entropy(counts):
@@ -460,7 +461,8 @@ class MDLPDiscretizer(OneToOneFeatureMixin, TransformerMixin, BaseEstimator):
     filter for attributes with no marginal class information.
 
     Missing values (``NaN``) are imputed with the per-feature median, fitted on
-    the training data.
+    the training data with its sample weights. A feature without any observed
+    value is mapped to a single interval.
 
     Parameters
     ----------
@@ -478,8 +480,8 @@ class MDLPDiscretizer(OneToOneFeatureMixin, TransformerMixin, BaseEstimator):
         has feature names that are all strings.
     cut_points_ : list of ndarray
         Sorted cut-points of each feature (empty if the feature was collapsed).
-    imputers_ : list of SimpleImputer or None
-        Per-feature median imputers (``None`` if the feature had no NaN).
+    imputers_ : list of SimpleImputer
+        Median imputer of each feature.
 
     References
     ----------
@@ -541,9 +543,8 @@ class MDLPDiscretizer(OneToOneFeatureMixin, TransformerMixin, BaseEstimator):
         self.cut_points_ = []
         self.imputers_ = []
         for i in range(self.n_features_in_):
-            xi = X[:, i].reshape(-1, 1)
-            imputer = DecisionTreeDiscretizer._fit_imputer(xi)
-            xi = (imputer.transform(xi) if imputer is not None else xi).ravel()
+            imputer = _fit_imputer(X[:, [i]], sw)
+            xi = _impute(imputer, X[:, i])
             self.imputers_.append(imputer)
             self.cut_points_.append(self._fit_feature(xi, y_codes, n_classes, sw))
         return self
@@ -568,8 +569,6 @@ class MDLPDiscretizer(OneToOneFeatureMixin, TransformerMixin, BaseEstimator):
         X = validate_data(self, X, reset=False, ensure_all_finite="allow-nan")
         X_out = np.empty(X.shape, dtype=float)
         for i in range(self.n_features_in_):
-            xi = X[:, i]
-            if self.imputers_[i] is not None:
-                xi = self.imputers_[i].transform(xi.reshape(-1, 1)).ravel()
+            xi = _impute(self.imputers_[i], X[:, i])
             X_out[:, i] = np.digitize(xi, self.cut_points_[i])
         return X_out

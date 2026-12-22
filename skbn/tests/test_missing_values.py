@@ -216,3 +216,48 @@ def test_modular_factor_weights_stay_within_their_component(monkeypatch, level):
         weight_scope="factor", weight_level=level, modular=True, max_iter=20
     ).fit(X, y)
     assert model.learned_weights_[-1] == 1.0
+
+
+@pytest.mark.parametrize(
+    "model", [TAN(), TAN(root=2), KDB(k=0), KDB(k=1), KDB(k=3)], ids=repr
+)
+@pytest.mark.parametrize("continuous", [False, True])
+def test_network_tables_use_every_row_where_their_variables_are_observed(
+    model, continuous
+):
+    # A factor with fewer parents than the widest one used to lose the rows
+    # where the first attribute, which it does not depend on, was missing
+    rng = np.random.RandomState(3)
+    y = rng.randint(0, 2, size=300)
+    X = ((rng.randint(0, 3, size=(300, 4)) + y[:, None]) % 3).astype(float)
+    if continuous:
+        X[:, 2] = rng.normal(size=300) + y
+    X[rng.rand(*X.shape) < 0.3] = np.nan
+    observed = ~np.isnan(X)
+    model = clone(model).fit(X, y)
+    for j in range(4):
+        table = model.conditional_table(j)
+        complete = observed[:, [j, *table.parents]].all(axis=1)
+        assert table.count.sum() == complete.sum()
+
+
+@pytest.mark.parametrize("weighted", [False, True])
+def test_kdb_without_parents_is_naive_bayes_with_missing_values(weighted):
+    X, y = _mixed_with_nans(missing_rate=0.3)
+    sw = np.random.RandomState(1).randint(1, 4, size=len(y)) if weighted else None
+    params = {"categorical_features": [2], "bernoulli_features": [3]}
+    kdb = KDB(k=0, var_prior_weight=0.0, **params).fit(X, y, sample_weight=sw)
+    nb = MixedNB(**params).fit(X, y, sample_weight=sw)
+    assert_allclose(kdb.predict_proba(X), nb.predict_proba(X), rtol=1e-9)
+
+
+@pytest.mark.parametrize("model", [AnDE(), TAN(), AnJE()], ids=repr)
+def test_kmeans_bins_with_few_observed_values(model):
+    # An attribute with fewer observed values than n_bins
+    rng = np.random.RandomState(0)
+    X = rng.normal(size=(40, 2))
+    X[3:, 0] = np.nan
+    y = np.arange(40) % 2
+    model = clone(model).set_params(strategy="kmeans", gaussian_features=[0, 1])
+    proba = model.fit(X, y).predict_proba(X)
+    assert_allclose(proba.sum(axis=1), 1.0)

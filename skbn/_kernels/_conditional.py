@@ -200,8 +200,9 @@ def conditional_mutual_info(codes_t, y, cards, n_classes, sw):
 
 @nb.njit(cache=True)
 def _factor_keys(y, pcodes_t, parents, strides, n_combos, codes, xg, j, kind_j, g_j):
-    """Augmented state keys of factor with child ``j``, marking ``-1`` for
-    any row where a parent or child ``j`` is missing."""
+    """Augmented state keys of the factor with child ``j``, ``-1`` for the rows
+    where a parent or the child is missing. A factor with fewer parents than
+    the widest one is padded with stride 0, which the keys leave out."""
     keys = _augmented_keys(y, pcodes_t, parents, strides, n_combos)
     n = keys.shape[0]
     if kind_j == DISCRETE:

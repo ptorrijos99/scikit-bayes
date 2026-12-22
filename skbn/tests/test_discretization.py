@@ -5,6 +5,8 @@
 
 import numpy as np
 import pytest
+from numpy.testing import assert_allclose
+from sklearn.base import clone
 from sklearn.datasets import load_iris
 
 from skbn.discretization import DecisionTreeDiscretizer, MDLPDiscretizer
@@ -214,3 +216,45 @@ def test_decision_tree_discretizer_fallback_quantile_weighted():
             X_rep, y_rep
         )
         np.testing.assert_array_equal(d_w.transform(X), d_r.transform(X))
+
+
+DISCRETIZERS = [
+    MDLPDiscretizer(),
+    DecisionTreeDiscretizer(),
+    DecisionTreeDiscretizer(fallback="uniform"),
+    DecisionTreeDiscretizer(fallback="quantile"),
+]
+
+
+@pytest.mark.filterwarnings("ignore:Feature 0 is constant:UserWarning")
+@pytest.mark.parametrize("disc", DISCRETIZERS, ids=repr)
+def test_column_without_observed_values_has_one_interval(disc):
+    rng = np.random.RandomState(0)
+    y = np.arange(60) % 2
+    X = np.column_stack([np.full(60, np.nan), rng.normal(size=60) + 3 * y])
+    Xt = clone(disc).fit(X, y).transform(np.column_stack([X[:, 1], X[:, 1]]))
+    assert np.all(Xt[:, 0] == 0)
+    assert len(np.unique(Xt[:, 1])) > 1
+
+
+@pytest.mark.parametrize("disc", DISCRETIZERS, ids=repr)
+def test_missing_value_goes_to_the_median_even_if_training_had_none(disc):
+    # It used to fall in the last interval, as if it were a large value
+    y = np.repeat([0, 1], 30)
+    x = np.concatenate([np.arange(30.0), 100 + np.arange(30.0)])[:, None]
+    X, y = np.vstack([x, x[:10]]), np.concatenate([y, y[:10]])
+    disc = clone(disc).fit(X, y)
+    median, missing = disc.transform([[np.median(X)], [np.nan]])
+    assert median == missing == 0
+
+
+@pytest.mark.parametrize("disc", DISCRETIZERS, ids=repr)
+def test_median_of_the_missing_values_is_weighted(disc):
+    rng = np.random.RandomState(4)
+    X = rng.normal(size=(80, 1))
+    y = (X[:, 0] > 0).astype(int)
+    X[::4] = np.nan
+    sw = rng.randint(1, 6, size=80)
+    a = clone(disc).fit(X, y, sample_weight=sw)
+    b = clone(disc).fit(np.repeat(X, sw, axis=0), np.repeat(y, sw))
+    assert_allclose(a.imputers_[0].statistics_, b.imputers_[0].statistics_)

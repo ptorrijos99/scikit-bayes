@@ -16,6 +16,7 @@ from sklearn.utils.validation import check_is_fitted
 from ._core import (
     _LEVEL_DIMS,
     _auto_types,
+    _check_disjoint_types,
     _check_label_types,
     _discrete_codes,
     _encode_columns,
@@ -411,13 +412,7 @@ class MixedNB(_LabelInputMixin, ClassifierMixin, BaseEstimator):
             self.gaussian_features, self.n_features_in_, "gaussian_features"
         )
 
-        # Check disjointness
-        all_indices = cat_feats + bern_feats + gauss_feats
-        if len(set(all_indices)) != len(all_indices):
-            raise ValueError(
-                "Feature sets (categorical, bernoulli, gaussian) must be disjoint."
-            )
-
+        _check_disjoint_types(cat_feats + bern_feats + gauss_feats)
         _check_label_types(label_columns, gauss_feats)
         user_defined_indices = set(cat_feats) | set(bern_feats) | set(gauss_feats)
         # Right after the declared ones, as if declared after them

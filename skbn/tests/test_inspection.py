@@ -392,3 +392,21 @@ def test_alr_weight_table(cars, level):
     t_j = alr.weight_table(("price", "cost"))
     assert t_j.features == [0, 2]
     assert alr.weight_table(t_j.join, as_frame=True).shape == t_j.weights.shape
+
+
+@pytest.mark.parametrize("level", [1, 2, 3, 4])
+def test_weight_table_of_components_with_several_parents(level):
+    pytest.importorskip("pandas")
+    rng = np.random.RandomState(0)
+    X = rng.randint(0, 2, size=(60, 4)).astype(float)
+    # The components with attribute 0 have no state with a weight
+    X[:, 0] = np.nan
+    y = rng.randint(0, 2, size=60)
+    model = WeightedAnDE(n_dependence=2, weight_level=level, max_iter=5).fit(X, y)
+    table = model.weight_table()
+    frame = model.weight_table(as_frame=True)
+    assert frame.shape == table.weights.shape
+    if table.parent_values is not None:
+        assert table.parent_values.shape == (len(table.weights), 2)
+        assert frame.index.names == ["parents", "parent_value"]
+        assert frame.index[0][1] == tuple(table.parent_values[0])
