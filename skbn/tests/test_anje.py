@@ -455,3 +455,39 @@ def test_gaussian_alr_shows_only_its_parameters():
         model.get_params()
     )
     assert "weight_scope" not in model.get_params()
+
+
+@pytest.mark.parametrize("n_classes", [2, 3])
+@pytest.mark.parametrize("level", [1, 2, 3])
+@pytest.mark.parametrize("cached", [False, True])
+@pytest.mark.parametrize("n_pieces", [1, 16])
+def test_alr_weights_do_not_depend_on_n_jobs(
+    monkeypatch, n_classes, level, cached, n_pieces
+):
+    # To the last bit: without a penalty, the optimizer amplifies the rounding
+    monkeypatch.setattr("skbn.anje._objective_pieces", lambda *args: n_pieces)
+    if not cached:
+        monkeypatch.setattr("skbn.anje._MAX_CACHED_ROWS", 0)
+    rng = np.random.RandomState(0)
+    y = rng.randint(0, n_classes, size=500)
+    X = (rng.randint(0, 4, size=(500, 5)) + y[:, None]) % 5
+    sw = rng.rand(500)
+    fits = [
+        ALR(
+            n_join=2,
+            weight_level=level,
+            max_iter=5,
+            n_jobs=n_jobs,
+            categorical_features=range(5),
+        ).fit(X, y, sample_weight=sw)
+        for n_jobs in (1, 2, 3)
+    ]
+    for other in fits[1:]:
+        assert_array_equal(fits[0].learned_weights_, other.learned_weights_)
+
+
+def test_pieces_of_the_objective_are_worth_a_thread():
+    pieces = anje_module._objective_pieces
+    assert pieces(10**4, 100) == 1  # Little work
+    assert pieces(4 * 10**7, 10**4) == 64
+    assert pieces(4 * 10**7, 10**6) == 1  # A gradient too large to have 16

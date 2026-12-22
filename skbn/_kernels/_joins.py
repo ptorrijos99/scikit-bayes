@@ -292,6 +292,40 @@ def _binary_scores(rows, start, k, table, sums):
         sums[i, 0], sums[i, 1] = s0, s1
 
 
+@nb.njit(cache=True)
+def _binary_residuals(s0, s1, y, w):
+    """Softmax residuals ``w * (P(c | x) - [c == y])`` of the two scores of a
+    sample, and its weighted log-loss."""
+    peak = max(s0, s1)
+    log_norm = peak + np.log(np.exp(s0 - peak) + np.exp(s1 - peak))
+    loss = w * ((s0 if y == 0 else s1) - log_norm)
+    r0 = np.exp(s0 - log_norm)
+    r1 = np.exp(s1 - log_norm)
+    if y == 0:
+        r0 -= 1.0
+    else:
+        r1 -= 1.0
+    return r0 * w, r1 * w, loss
+
+
+@nb.njit(cache=True)
+def _softmax_residuals(scores, y, w):
+    """:func:`_binary_residuals` of any number of classes, in place; returns
+    the log-loss."""
+    peak = scores.max()
+    total = 0.0
+    for c in range(scores.shape[0]):
+        total += np.exp(scores[c] - peak)
+    log_norm = peak + np.log(total)
+    loss = w * (scores[y] - log_norm)
+    for c in range(scores.shape[0]):
+        scores[c] = np.exp(scores[c] - log_norm)
+    scores[y] -= 1.0
+    for c in range(scores.shape[0]):
+        scores[c] *= w
+    return loss
+
+
 @_Kernel
 def join_objective(
     codes_t,
@@ -303,7 +337,8 @@ def join_objective(
     cell_keys,
     cached_rows,
     table,
-    n_chunks,
+    n_pieces,
+    n_threads,
     sw,
 ):
     """Conditional negative log-likelihood of the scores of :func:`join_scores`
@@ -313,6 +348,13 @@ def join_objective(
     ``cached_rows`` holds the output of :func:`join_rows` for ``codes_t``
     (``by_sample`` with two classes), or is empty and the rows are computed
     block by block. ``sw`` holds per-sample weights (empty when unweighted).
+
+    The result is the same to the last bit whatever the number of threads. The
+    samples are split in ``n_pieces``, which must not depend on it, each with a
+    gradient of its own. When a table too large for that leaves one piece,
+    several threads share the samples to compute the residuals, and then the
+    joins, which own disjoint rows of the gradient, to add them up: every entry
+    sums the same terms in the same order as with one thread.
     """
     n = codes_t.shape[1]
     n_joins = joins.shape[0]
@@ -321,14 +363,19 @@ def join_objective(
     binary = n_classes == 2
     cached = cached_rows.shape[0 if binary else 1] == n
     block = _block_size(n_joins)
-    grad = np.zeros((n_chunks, n_rows, n_classes))
-    nll = np.zeros(n_chunks)
-    size = (n + n_chunks - 1) // n_chunks
-    for t in nb.prange(n_chunks):
-        buf = np.empty((n_joins, block), dtype=np.int64)
-        local = np.empty((block if binary else 0, n_joins), dtype=np.int32)
+    grads = np.zeros((n_pieces, n_rows, n_classes))
+    split = n_pieces == 1 and n_threads > 1
+    resid = np.empty((n if split else 0, n_classes))
+    loss = np.empty(n if split else 0)
+    n_parts = n_threads if split else n_pieces
+    nll = np.zeros(n_parts)
+    size = (n + n_parts - 1) // n_parts
+    for t in nb.prange(n_parts):
+        buf = np.empty((0 if cached else n_joins, block), dtype=np.int64)
+        local = np.empty((block if binary and not cached else 0, n_joins), np.int32)
         sums = np.empty((4, 2))
-        g = grad[t]
+        # With split the residuals are kept, and the gradient added up later
+        grad = grads[0 if split else np.int64(t)]
         for lo in range(t * size, min(n, (t + 1) * size), block):
             hi = min(n, (t + 1) * size, lo + block)
             m = hi - lo
@@ -361,50 +408,99 @@ def join_objective(
                     # do not wait on each other
                     _binary_scores(rows, off + i0, k, table, sums)
                     for i in range(i0, i0 + k):
+                        r0, r1, part = _binary_residuals(
+                            sums[i - i0, 0],
+                            sums[i - i0, 1],
+                            y[lo + i],
+                            sw[lo + i] if weighted else 1.0,
+                        )
+                        if split:
+                            resid[lo + i, 0], resid[lo + i, 1] = r0, r1
+                            loss[lo + i] = part
+                            continue
+                        nll[t] -= part
+                        grad[0, 0] += r0
+                        grad[0, 1] += r1
                         sample = rows[off + i]
-                        yi = y[lo + i]
-                        w = sw[lo + i] if weighted else 1.0
-                        s0, s1 = sums[i - i0, 0], sums[i - i0, 1]
-                        peak = max(s0, s1)
-                        log_norm = peak + np.log(np.exp(s0 - peak) + np.exp(s1 - peak))
-                        nll[t] -= w * ((s0 if yi == 0 else s1) - log_norm)
-                        # Softmax residuals w * (P(c | x) - [c == y])
-                        r0 = np.exp(s0 - log_norm)
-                        r1 = np.exp(s1 - log_norm)
-                        if yi == 0:
-                            r0 -= 1.0
-                        else:
-                            r1 -= 1.0
-                        r0 *= w
-                        r1 *= w
-                        g[0, 0] += r0
-                        g[0, 1] += r1
                         for j in range(n_joins):
-                            g[sample[j], 0] += r0
-                            g[sample[j], 1] += r1
+                            grad[sample[j], 0] += r0
+                            grad[sample[j], 1] += r1
                 continue
             if cached:
-                resid = _block_scores(cached_rows, lo, m, table)
+                scores = _block_scores(cached_rows, lo, m, table)
             else:
-                resid = _block_scores(buf, 0, m, table)
-            # Softmax residuals w * (P(c | x) - [c == y]) in place
+                scores = _block_scores(buf, 0, m, table)
             for i in range(m):
-                w = sw[lo + i] if weighted else 1.0
-                peak = resid[i].max()
-                total = 0.0
+                part = _softmax_residuals(
+                    scores[i], y[lo + i], sw[lo + i] if weighted else 1.0
+                )
+                if split:
+                    loss[lo + i] = part
+                    for c in range(n_classes):
+                        resid[lo + i, c] = scores[i, c]
+                    continue
+                nll[t] -= part
                 for c in range(n_classes):
-                    total += np.exp(resid[i, c] - peak)
-                log_norm = peak + np.log(total)
-                nll[t] -= w * (resid[i, y[lo + i]] - log_norm)
-                for c in range(n_classes):
-                    resid[i, c] = np.exp(resid[i, c] - log_norm)
-                resid[i, y[lo + i]] -= 1.0
-                for c in range(n_classes):
-                    resid[i, c] *= w
-                    g[0, c] += resid[i, c]
+                    grad[0, c] += scores[i, c]
+            if split:
+                continue
             for j in range(n_joins):
                 for i in range(m):
                     row = cached_rows[j, lo + i] if cached else buf[j, i]
                     for c in range(n_classes):
-                        g[row, c] += resid[i, c]
-    return nll.sum(), grad.sum(axis=0)
+                        grad[row, c] += scores[i, c]
+    # A loop: the threads would share nll.sum(), and add up their parts in the
+    # order in which they finish
+    total = 0.0
+    for t in range(n_parts):
+        total += nll[t]
+    if n_pieces > 1:
+        return total, grads.sum(axis=0)
+    grad = grads[0]
+    if not split:
+        return total, grad
+
+    for i in range(n):
+        total -= loss[i]
+        for c in range(n_classes):
+            grad[0, c] += resid[i, c]
+    # The joins of the samples with missing values share the last row, which
+    # the caller adds and drops: no join owns it
+    n_own = cell_keys.shape[0] + n_joins
+    n_parts = min(n_threads, n_joins)
+    for t in nb.prange(n_parts):
+        first, last = t * n_joins // n_parts, (t + 1) * n_joins // n_parts
+        buf = np.empty((0 if cached else last - first, block), dtype=np.int64)
+        for lo in range(0, n, block):
+            hi = min(n, lo + block)
+            if not cached:
+                _block_rows(
+                    lo,
+                    hi,
+                    first,
+                    last,
+                    codes_t,
+                    joins,
+                    strides,
+                    join_off,
+                    row_of_cell,
+                    cell_keys,
+                    buf,
+                )
+            if cached and binary:
+                for i in range(lo, hi):
+                    sample = cached_rows[i]
+                    r0, r1 = resid[i, 0], resid[i, 1]
+                    for j in range(first, last):
+                        row = sample[j]
+                        if row < n_own:
+                            grad[row, 0] += r0
+                            grad[row, 1] += r1
+                continue
+            for j in range(first, last):
+                for i in range(lo, hi):
+                    row = cached_rows[j, i] if cached else buf[j - first, i - lo]
+                    if row < n_own:
+                        for c in range(n_classes):
+                            grad[row, c] += resid[i, c]
+    return total, grad

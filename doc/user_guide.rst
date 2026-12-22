@@ -914,6 +914,7 @@ Computational considerations
   the first time it is used, so a model run with several threads for the
   first time pays that compilation once more. L-BFGS-B itself runs in a
   single thread, and evaluates the objective of the weights in ``n_jobs``.
+  The fitted models do not depend on the number of threads.
 * A process that uses the models holds about 100 MB more than one that only
   imports scikit-learn, nearly all of it Numba and its compiler, which are
   loaded once whatever the number of models. The session that compiles the
