@@ -6,6 +6,7 @@ and the fit of the discriminative weights."""
 # SPDX-License-Identifier: BSD-3-Clause
 
 import warnings
+from functools import lru_cache
 from numbers import Integral, Number
 
 import numpy as np
@@ -21,7 +22,7 @@ from sklearn.utils.validation import (
     check_X_y,
     validate_data,
 )
-from threadpoolctl import threadpool_limits
+from threadpoolctl import ThreadpoolController
 
 from ._kernels import (
     DISCRETE,
@@ -1104,6 +1105,14 @@ _LEVEL_DIMS = {
 }
 
 
+@lru_cache(maxsize=None)
+def _threadpools():
+    """The thread pools of the process. Finding them goes through every
+    library it has loaded, which takes longer than fitting the weights of a
+    component on a small dataset, and SciPy has loaded its BLAS by now."""
+    return ThreadpoolController()
+
+
 def _fit_weights(
     nll_and_grad,
     theta0,
@@ -1151,7 +1160,7 @@ def _fit_weights(
     # L-BFGS-B works on vectors of the size of the weights, too small for
     # threads: those of BLAS only slow it down (many times on a busy CPU) and
     # make the sums depend on their number
-    with threadpool_limits(limits=1, user_api="blas"):
+    with _threadpools().limit(limits=1, user_api="blas"):
         res = minimize(
             objective,
             theta0,
@@ -1180,6 +1189,14 @@ def _fold_padding(grad, size):
         grad[size - 1] += grad[size:].sum()
         grad = grad[:size]
     return grad
+
+
+def _n_pieces(n_samples, n_values, n_weights):
+    """Pieces in which :func:`_weighted_objective` splits the samples of a
+    design of ``n_values`` values: up to 16, each one with work enough for a
+    thread and for a gradient of its own. It does not depend on the number of
+    threads, and so neither do the weights."""
+    return int(max(1, min(16, n_samples, n_values // (10**5 + 20 * n_weights))))
 
 
 def _warn_not_converged(n_failed, n_problems, max_iter):

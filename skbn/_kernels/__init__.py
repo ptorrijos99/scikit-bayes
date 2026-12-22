@@ -74,10 +74,9 @@ from ._states import EvaluationInputs, _state_index
 from ._weighted import (
     _log_softmax,
     _pairwise_sum,
-    _weighted_arithmetic_gradient,
     _weighted_arithmetic_scores,
-    _weighted_geometric_gradient,
     _weighted_geometric_scores,
+    _weighted_objective,
 )
 
 __all__ = [
@@ -102,10 +101,9 @@ __all__ = [
     "_state_index",
     "_table_codes",
     "_threads",
-    "_weighted_arithmetic_gradient",
     "_weighted_arithmetic_scores",
-    "_weighted_geometric_gradient",
     "_weighted_geometric_scores",
+    "_weighted_objective",
     "component_scores",
     "conditional_mutual_info",
     "conditional_scores",

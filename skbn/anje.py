@@ -1236,8 +1236,8 @@ class GaussianALR(WeightedAnDE):
         prior; must be positive.
 
     n_jobs : int, default=None
-        Number of threads used to count and evaluate the SPnDEs; the
-        weights are optimized in a single thread.
+        Number of threads used to count and evaluate the SPnDEs and to
+        evaluate the objective of the weights, which do not depend on it.
         ``None`` means 1 unless in a :obj:`joblib.parallel_backend` context.
         ``-1`` means using all processors.
 

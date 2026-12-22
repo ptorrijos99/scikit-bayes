@@ -6,7 +6,6 @@
 from numbers import Integral, Real
 
 import numpy as np
-from scipy.special import logsumexp
 from sklearn.base import BaseEstimator, ClassifierMixin, _fit_context
 from sklearn.naive_bayes import BernoulliNB, CategoricalNB, GaussianNB
 from sklearn.utils import Bunch
@@ -27,6 +26,7 @@ from ._core import (
     _format_dot,
     _label_feature_indices,
     _LabelInputMixin,
+    _n_pieces,
     _pad_last,
     _resolve_feature,
     _row_chunks,
@@ -44,8 +44,8 @@ from ._kernels import (
     _log_softmax,
     _naive_bayes_scores,
     _naive_bayes_terms,
-    _weighted_geometric_gradient,
     _weighted_geometric_scores,
+    _weighted_objective,
     gaussian_log_norms,
 )
 
@@ -1017,10 +1017,12 @@ class WeightedNB(MixedNB):
             )
         return index
 
-    def _scores(self, weights, terms, index):
+    def _kernel_args(self, weights, terms, index):
+        """The design of :func:`_weighted_geometric_scores` with one
+        component, and its weights."""
         n_samples, n_classes, n_terms = terms.shape
         class_step = int(self._class_weights > 1)
-        return _weighted_geometric_scores(
+        return (
             index.ravel(),
             class_step,
             terms.ravel(),
@@ -1028,26 +1030,23 @@ class WeightedNB(MixedNB):
             _pad_last(weights, class_step * (n_classes - 1)),
             np.zeros((0, 0, 0)),
             np.ones((n_samples, 1), dtype=bool),
-            n_classes,
         )
 
+    def _scores(self, weights, terms, index):
+        """``sum_t w_t log theta_t`` for every sample and class."""
+        args = self._kernel_args(weights, terms, index)
+        return _weighted_geometric_scores(*args, terms.shape[1])
+
     def _nll_and_grad(self, weights, terms, index, Y):
-        scores = self._scores(weights, terms, index)
-        log_prob = scores - logsumexp(scores, axis=1, keepdims=True)
-        dscores = np.exp(log_prob) * Y.sum(axis=1, keepdims=True) - Y
-        n_samples, n_classes, n_terms = terms.shape
-        class_step = int(self._class_weights > 1)
-        grad = _weighted_geometric_gradient(
-            index.ravel(),
-            class_step,
-            terms.ravel(),
-            n_terms,
-            dscores,
-            np.ones((n_samples, 1), dtype=bool),
-            weights.size + class_step * (n_classes - 1),
+        """Conditional negative log-likelihood of the one-hot targets ``Y``
+        and its gradient with respect to the weights."""
+        nll, grad = _weighted_objective(
+            *self._kernel_args(weights, terms, index),
+            Y,
+            True,
+            False,
+            _n_pieces(len(Y), terms.size, weights.size),
         )
-        with np.errstate(invalid="ignore"):
-            nll = -np.sum(np.where(Y > 0, log_prob * Y, 0.0))
         return nll, _fold_padding(grad, weights.size)
 
     @_fit_context(prefer_skip_nested_validation=True)

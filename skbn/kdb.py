@@ -496,9 +496,10 @@ class WeightedKDB(_WeightedAugmentedNB, KDB):
         :class:`MixedNB`).
 
     n_jobs : int, default=None
-        Number of threads used to compute the conditional mutual information
-        and to count and evaluate the conditionals; the weights are optimized
-        in a single thread. ``None`` means 1 and ``-1`` all the processors.
+        Number of threads used to compute the conditional mutual information,
+        to count and evaluate the conditionals and to evaluate the objective
+        of the weights, which do not depend on it. ``None`` means 1 and
+        ``-1`` all the processors.
 
     weight_level : int, default=4
         Granularity of the weights, from 1 (coarsest) to 4 (finest); see the
