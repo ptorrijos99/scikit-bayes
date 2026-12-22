@@ -38,11 +38,15 @@ from ._core import (
     _weighted_moments,
 )
 from ._kernels import (
+    LOG_ZERO,
     _categorical_counts,
     _class_moments,
     _log_softmax,
+    _naive_bayes_scores,
+    _naive_bayes_terms,
     _weighted_geometric_gradient,
     _weighted_geometric_scores,
+    gaussian_log_norms,
 )
 
 
@@ -533,55 +537,116 @@ class MixedNB(_LabelInputMixin, ClassifierMixin, BaseEstimator):
         (n_samples, n_categorical_features)."""
         return _encode_columns(X, self.feature_types_["categorical"], self._categories)
 
+    def _active_terms(self):
+        """Position of every attribute the model uses among them, in the order
+        of the columns of ``X``."""
+        used = sorted(j for cols in self.feature_types_.values() for j in cols)
+        return {j: t for t, j in enumerate(used)}
+
+    def _discrete_tables(self):
+        """Log-conditionals of the values of the categorical attributes, then
+        of the Bernoulli ones (0 and 1), side by side, shape (n_classes,
+        n_values), and the first column of every attribute. A zero
+        probability is ``LOG_ZERO``, so that no sum meets an infinity."""
+        blocks = []
+        if "categorical" in self.estimators_:
+            blocks += self.estimators_["categorical"].feature_log_prob_
+        if "bernoulli" in self.estimators_:
+            log_pos = self.estimators_["bernoulli"].feature_log_prob_
+            with np.errstate(divide="ignore", invalid="ignore"):
+                log_neg = np.log1p(-np.exp(log_pos))  # numerically safer
+            blocks += [np.column_stack(pair) for pair in zip(log_neg.T, log_pos.T)]
+        if not blocks:
+            return np.zeros((len(self.classes_), 0)), np.zeros(0, dtype=np.int64)
+        sizes = np.array([block.shape[1] for block in blocks], dtype=np.int64)
+        log_prob = np.nan_to_num(np.hstack(blocks), nan=LOG_ZERO, neginf=LOG_ZERO)
+        return log_prob, np.cumsum(sizes) - sizes
+
+    def _discrete_child_codes(self, X):
+        """Value of the categorical and then of the Bernoulli attributes of a
+        validated ``X``, in the columns of :meth:`_discrete_tables`; -1 for
+        the missing values and those never seen in training."""
+        blocks = []
+        if "categorical" in self.estimators_:
+            codes, unseen = self._categorical_codes(X)
+            codes[unseen] = -1
+            blocks.append(codes)
+        if "bernoulli" in self.estimators_:
+            X_b = self._columns(X, "bernoulli")
+            bits = (X_b > self.bernoulli_thresholds_).astype(np.int64)
+            if np.issubdtype(X_b.dtype, np.floating):
+                bits[np.isnan(X_b)] = -1
+            blocks.append(bits)
+        if not blocks:
+            return np.zeros((X.shape[0], 0), dtype=np.int64)
+        return np.ascontiguousarray(np.hstack(blocks) if blocks[1:] else blocks[0])
+
+    def _columns(self, X, kind):
+        """The attributes of a type, without a copy when they are all."""
+        columns = self.feature_types_[kind]
+        return X if columns == list(range(X.shape[1])) else X[:, columns]
+
+    def _gaussian_tables(self):
+        """Mean, variance and ``log(2 pi variance)`` of the Gaussian
+        attributes in every class, shape (n_classes, n_gaussian)."""
+        mean = var = np.zeros((len(self.classes_), 0))
+        if "gaussian" in self.estimators_:
+            est = self.estimators_["gaussian"]
+            mean, var = np.ascontiguousarray(est.theta_), np.ascontiguousarray(est.var_)
+        return mean, var, gaussian_log_norms(var)
+
+    def _child_values(self, X):
+        """The codes of :meth:`_discrete_child_codes` and the Gaussian columns
+        of a validated ``X``."""
+        xg = self._columns(X, "gaussian")
+        return self._discrete_child_codes(X), np.ascontiguousarray(xg, dtype=np.float64)
+
+    def _log_likelihood_terms(self, X, first=0):
+        """Log-likelihood that every class gives to every attribute the model
+        uses, shape (n_samples, n_classes, first + n_active): the term of the
+        ``t``-th of them is ``first + t``, and those before are left at 0. A
+        missing or unseen value contributes 0 (it is marginalised out), and a
+        degenerate log-likelihood is ``LOG_ZERO``."""
+        types = self.feature_types_
+        term_of = self._active_terms()
+        terms = np.zeros((X.shape[0], len(self.classes_), first + len(term_of)))
+        log_prob, voff = self._discrete_tables()
+        mean, var, logn = self._gaussian_tables()
+        columns, gauss_columns = (
+            np.array([first + term_of[j] for j in cols], dtype=np.int64)
+            for cols in (types["categorical"] + types["bernoulli"], types["gaussian"])
+        )
+        for rows in _row_chunks(X.shape[0], max(X.shape[1], 1)):
+            codes, xg = self._child_values(X[rows])
+            _naive_bayes_terms(
+                codes,
+                voff,
+                log_prob,
+                columns,
+                xg,
+                mean,
+                var,
+                logn,
+                gauss_columns,
+                terms[rows],
+            )
+        return terms
+
     def _joint_log_likelihood(self, X):
         """Calculate the unnormalized posterior log probability of X."""
         check_is_fitted(self, attributes=["classes_", "estimators_"])
         X = _validate_input(self, X, reset=False)
-
+        log_prob, voff = self._discrete_tables()
+        log_prob = np.ascontiguousarray(log_prob.T)
+        mean, var, logn = self._gaussian_tables()
         jll = np.zeros((X.shape[0], len(self.classes_)))
+        for rows in _row_chunks(X.shape[0], max(X.shape[1], 1)):
+            codes, xg = self._child_values(X[rows])
+            _naive_bayes_scores(codes, voff, log_prob, xg, mean, var, logn, jll[rows])
+        return jll + self._class_log_prior()
 
-        # Gaussian features; missing values (NaN) are marginalised out
-        if "gaussian" in self.estimators_:
-            indices = self.feature_types_["gaussian"]
-            X_gauss = np.asarray(X[:, indices], dtype=np.float64)
-            est = self.estimators_["gaussian"]
-            diff = X_gauss[:, np.newaxis, :] - est.theta_
-            ll = -0.5 * ((diff**2) / est.var_ + np.log(2.0 * np.pi * est.var_))
-            if np.isnan(X_gauss).any():
-                ll = np.where(np.isnan(X_gauss[:, np.newaxis, :]), 0.0, ll)
-            jll += np.sum(ll, axis=2)
-
-        # Categorical features; missing or unseen values add nothing
-        if "categorical" in self.estimators_:
-            est = self.estimators_["categorical"]
-            codes, unseen = self._categorical_codes(X)
-            for i in range(codes.shape[1]):
-                ll = est.feature_log_prob_[i][:, codes[:, i]].T
-                jll += np.where(unseen[:, [i]], 0.0, ll)
-
-        # Bernoulli features; missing values (NaN) are marginalised out
-        if "bernoulli" in self.estimators_:
-            indices = self.feature_types_["bernoulli"]
-            X_b = X[:, indices]
-            est = self.estimators_["bernoulli"]
-            log_prob_pos = est.feature_log_prob_
-            log_prob_neg = np.log1p(-np.exp(log_prob_pos))  # numerically safer
-            if np.issubdtype(X_b.dtype, np.floating) and np.isnan(X_b).any():
-                missing = np.isnan(X_b)
-                bits = (X_b > self.bernoulli_thresholds_).astype(np.float64)
-                for i in range(len(indices)):
-                    ll = np.where(
-                        bits[:, [i]] == 1.0,
-                        log_prob_pos[:, i][None, :],
-                        log_prob_neg[:, i][None, :],
-                    )
-                    jll += np.where(missing[:, [i]], 0.0, ll)
-            else:
-                X_bern = (X_b > self.bernoulli_thresholds_).astype(np.float64)
-                jll += X_bern @ (log_prob_pos - log_prob_neg).T
-                jll += np.sum(log_prob_neg, axis=1)
-
-        return np.nan_to_num(jll + self.class_log_prior_, nan=-1e10, neginf=-1e10)
+    def _class_log_prior(self):
+        return np.nan_to_num(self.class_log_prior_, nan=LOG_ZERO, neginf=LOG_ZERO)
 
     def predict_log_proba(self, X):
         """
@@ -907,59 +972,15 @@ class WeightedNB(MixedNB):
     def _per_factor_log_likelihood_and_keys(self, X):
         """Per-term log-likelihoods of shape (n, n_classes, 1 + n_active) and
         weight keys of shape (n, 1 + n_active) for a validated ``X``."""
-        n = X.shape[0]
-        n_classes = len(self.classes_)
-        n_active = len(self._active_features)
-        terms = np.zeros((n, n_classes, 1 + n_active))
-        keys = np.zeros((n, 1 + n_active), dtype=np.int64)
-        terms[:, :, 0] = np.nan_to_num(self.class_log_prior_, nan=-1e10, neginf=-1e10)
-        dims = _LEVEL_DIMS["factor"][self.weight_level]
-        by_value = "value" in dims
-        pos_of = self._active_pos
-
-        if "gaussian" in self.estimators_:
-            indices = self.feature_types_["gaussian"]
-            X_gauss = X[:, indices]
-            est = self.estimators_["gaussian"]
-            diff = X_gauss[:, np.newaxis, :] - est.theta_
-            ll = -0.5 * (diff**2 / est.var_ + np.log(2.0 * np.pi * est.var_))
-            ll = np.where(np.isnan(X_gauss[:, np.newaxis, :]), 0.0, ll)
-            ll = np.nan_to_num(ll, nan=-1e10, neginf=-1e10)
-            for k, j in enumerate(indices):
-                terms[:, :, 1 + pos_of[j]] = ll[:, :, k]
-
-        if "categorical" in self.estimators_:
-            indices = self.feature_types_["categorical"]
-            est = self.estimators_["categorical"]
-            codes, unseen = self._categorical_codes(X)
-            for k, j in enumerate(indices):
-                t = 1 + pos_of[j]
-                ll = est.feature_log_prob_[k][:, codes[:, k]].T
-                terms[:, :, t] = np.nan_to_num(
-                    np.where(unseen[:, [k]], 0.0, ll), nan=-1e10, neginf=-1e10
-                )
-                if by_value:
-                    keys[:, t] = np.where(unseen[:, k], -1, codes[:, k])
-
-        if "bernoulli" in self.estimators_:
-            indices = self.feature_types_["bernoulli"]
-            X_b = X[:, indices]
-            missing = np.isnan(X_b)
-            bits = (X_b > self.bernoulli_thresholds_).astype(np.int64)
-            est = self.estimators_["bernoulli"]
-            log_pos = est.feature_log_prob_
-            log_neg = np.log1p(-np.exp(log_pos))
-            for k, j in enumerate(indices):
-                t = 1 + pos_of[j]
-                ll = np.where(
-                    bits[:, [k]] == 1, log_pos[:, k][None, :], log_neg[:, k][None, :]
-                )
-                terms[:, :, t] = np.nan_to_num(
-                    np.where(missing[:, [k]], 0.0, ll), nan=-1e10, neginf=-1e10
-                )
-                if by_value:
-                    keys[:, t] = np.where(missing[:, k], -1, bits[:, k])
-
+        terms = self._log_likelihood_terms(X, first=1)
+        terms[:, :, 0] = self._class_log_prior()
+        keys = np.zeros((X.shape[0], terms.shape[2]), dtype=np.int64)
+        if "value" in _LEVEL_DIMS["factor"][self.weight_level]:
+            types = self.feature_types_
+            discrete = types["categorical"] + types["bernoulli"]
+            keys[:, [1 + self._active_pos[j] for j in discrete]] = (
+                self._discrete_child_codes(X)
+            )
         return terms, keys
 
     def _setup_weights(self, keys):
@@ -1061,10 +1082,8 @@ class WeightedNB(MixedNB):
         self._fit_encoded(X_val, y_idx, classes, labelled, sample_weight=sw)
         self._apply_label_categories(labelled)
 
-        self._active_features = sorted(
-            j for cols in self.feature_types_.values() for j in cols
-        )
-        self._active_pos = {j: m for m, j in enumerate(self._active_features)}
+        self._active_pos = self._active_terms()
+        self._active_features = list(self._active_pos)
         terms, keys = self._per_factor_log_likelihood_and_keys(X_val)
         self._setup_weights(keys)
         index = self._weight_indices(keys)

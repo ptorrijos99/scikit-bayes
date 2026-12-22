@@ -1038,20 +1038,16 @@ class _ChildEncodingMixin:
         its log prior, discrete log-conditionals and Gaussian parameters
         (mean, variance and ``log(2 pi variance)``)."""
         types = self.backoff_.feature_types_
-        est = self.backoff_.estimators_
         n_classes = len(self.classes_)
         disc = np.zeros((n_classes, n_values))
-        for i, j in enumerate(types["categorical"]):
-            disc[:, voff[j] : voff[j] + cards[j]] = est[
-                "categorical"
-            ].feature_log_prob_[i]
-        for i, j in enumerate(types["bernoulli"]):
-            log_p = est["bernoulli"].feature_log_prob_[:, i]
-            disc[:, voff[j]] = np.log1p(-np.exp(log_p))
-            disc[:, voff[j] + 1] = log_p
-        disc = np.nan_to_num(disc, nan=LOG_ZERO, neginf=LOG_ZERO)
+        log_prob, first = self.backoff_._discrete_tables()
+        for i, j in enumerate(types["categorical"] + types["bernoulli"]):
+            disc[:, voff[j] : voff[j] + cards[j]] = log_prob[
+                :, first[i] : first[i] + cards[j]
+            ]
         if types["gaussian"]:
-            mean, var = est["gaussian"].theta_, est["gaussian"].var_
+            est = self.backoff_.estimators_["gaussian"]
+            mean, var = est.theta_, est.var_
         else:
             mean = var = np.zeros((n_classes, 0))
         logn = gaussian_log_norms(var)
@@ -1073,10 +1069,12 @@ class _ChildEncodingMixin:
         uninf = np.zeros(X.shape)
         if types["gaussian"]:
             diff = xg - self._pooled_mean
-            ll = -0.5 * (
-                diff**2 / self._pooled_var + np.log(2.0 * np.pi * self._pooled_var)
-            )
-            uninf[:, types["gaussian"]] = np.where(np.isnan(xg), 0.0, ll)
+            with np.errstate(over="ignore"):  # Clamped as in the kernels
+                ll = -0.5 * (
+                    diff**2 / self._pooled_var
+                    + np.log(2.0 * np.pi * self._pooled_var)
+                )
+            uninf[:, types["gaussian"]] = np.nan_to_num(ll, nan=0.0, neginf=LOG_ZERO)
         kind, _, _, cards = self._layout()
         discrete = np.flatnonzero(kind == DISCRETE)
         uninf[:, discrete] = np.where(

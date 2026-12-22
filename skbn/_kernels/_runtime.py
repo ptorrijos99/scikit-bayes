@@ -121,6 +121,15 @@ def _gaussian_ll(x, mean, var, logn):
     return _clamp(-0.5 * (diff * diff / var + logn))
 
 
+@nb.njit(cache=True, inline="always")
+def _gaussian_ll_inverse(x, mean, inverse, logn):
+    """:func:`_gaussian_ll` given the inverse of the variance."""
+    if x != x:
+        return 0.0
+    diff = x - mean
+    return _clamp(-0.5 * (diff * diff * inverse + logn))
+
+
 @nb.njit(cache=True)
 def gaussian_log_norms(var):
     """``log(2 pi var)`` of every Gaussian: the term of the log-density that
