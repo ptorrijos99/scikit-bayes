@@ -381,7 +381,7 @@ labels.
  .. code-block:: none
 
                               accuracy       log loss
-    MixedNB              0.944 ± 0.020  0.669 ± 0.254
+    MixedNB              0.944 ± 0.020  0.670 ± 0.254
     AnDE (AODE)          0.934 ± 0.012  0.468 ± 0.182
     AnDE, MDL intervals  0.960 ± 0.016  0.195 ± 0.086
     TAN                  0.948 ± 0.042  0.272 ± 0.139
@@ -748,7 +748,7 @@ the opposite case, a table of labels whose attributes act together.
 
 .. rst-class:: sphx-glr-timing
 
-   **Total running time of the script:** (0 minutes 4.349 seconds)
+   **Total running time of the script:** (0 minutes 3.954 seconds)
 
 
 .. _sphx_glr_download_auto_examples_integration_23_plot_continuous_table.py:

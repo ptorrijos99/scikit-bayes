@@ -461,7 +461,12 @@ The structure is learned with the Chow-Liu procedure [7]_:
 3. Choose a root (``root``) and direct every edge away from it.
 
 The choice of root does not change which attributes are connected, only the
-direction of the edges.
+direction of the edges. The predictions do depend on it, because a continuous
+attribute is discretized as a parent and Gaussian as a child, and because of
+the smoothing. On the iris, wine and breast cancer data the cross-validated log
+loss of the worst root is 40 to 75% higher than that of the best one. The
+default is the first column, so the order of the columns matters too; ``root``
+can be chosen by cross-validation.
 
 Mixed data
 ----------
@@ -902,14 +907,18 @@ Computational considerations
   Numba kernels. They are compiled on the first use of each model and cached
   on disk: after installing or upgrading the package, the first fit of a
   model takes longer (on a laptop, a few seconds for MixedNB, AnJE or TAN,
-  and 15 to 30 s for AnDE and WeightedAnDE), and later sessions load the
+  and 20 to 40 s for AnDE and WeightedAnDE), and later sessions load the
   compiled code in a fraction of a second.
 * ``n_jobs`` sets the number of threads of those kernels (1 by default,
   ``-1`` for all processors). The threaded version of a kernel is compiled
   the first time it is used, so a model run with several threads for the
-  first time pays that compilation once more. The weights of the weighted
-  models are optimized by L-BFGS-B in a single thread, with the objective of
-  ALR evaluated in ``n_jobs`` threads.
+  first time pays that compilation once more. L-BFGS-B itself runs in a
+  single thread, and evaluates the objective of the weights in ``n_jobs``.
+* A process that uses the models holds about 100 MB more than one that only
+  imports scikit-learn, nearly all of it Numba and its compiler, which are
+  loaded once whatever the number of models. The session that compiles the
+  kernels takes a few hundred MB, so ``python -m skbn`` after installing also
+  spares the later ones that memory.
 * TAN and KDB compute the conditional mutual information of every pair of
   attributes: the time grows with :math:`n d^2` and the matrix
   ``conditional_mutual_info_`` holds :math:`d^2` values (800 MB for 10,000

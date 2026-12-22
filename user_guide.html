@@ -8,7 +8,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>User guide : contents &#8212; scikit-bayes 1.5.0.post1.dev2 documentation</title>
+    <title>User guide : contents &#8212; scikit-bayes 1.5.0.post1.dev12 documentation</title>
   
   
   
@@ -45,7 +45,7 @@
   <link rel="preload" as="script" href="_static/scripts/bootstrap.js?digest=8878045cc6db502f8baf" />
 <link rel="preload" as="script" href="_static/scripts/pydata-sphinx-theme.js?digest=8878045cc6db502f8baf" />
 
-    <script src="_static/documentation_options.js?v=ae9e6d52"></script>
+    <script src="_static/documentation_options.js?v=c0259857"></script>
     <script src="_static/doctools.js?v=fd6eb6e6"></script>
     <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="_static/design-tabs.js?v=f930bc37"></script>
@@ -123,8 +123,8 @@
       
     
     
-    <img src="_static/logo.png" class="logo__image only-light" alt="scikit-bayes 1.5.0.post1.dev2 documentation - Home"/>
-    <img src="_static/logo.png" class="logo__image only-dark pst-js-only" alt="scikit-bayes 1.5.0.post1.dev2 documentation - Home"/>
+    <img src="_static/logo.png" class="logo__image only-light" alt="scikit-bayes 1.5.0.post1.dev12 documentation - Home"/>
+    <img src="_static/logo.png" class="logo__image only-dark pst-js-only" alt="scikit-bayes 1.5.0.post1.dev12 documentation - Home"/>
   
   
 </a></div>
@@ -588,7 +588,7 @@ never seen in training contributes nothing to the prediction, as a missing
 value would.</p></li>
 <li><p><strong>Bernoulli</strong> features are binarised as <code class="docutils literal notranslate"><span class="pre">x</span> <span class="pre">&gt;</span> <span class="pre">t</span></code>. When the training values
 lie on both sides of 0, <code class="docutils literal notranslate"><span class="pre">t</span> <span class="pre">=</span> <span class="pre">0</span></code> as in
-<a class="reference external" href="https://scikit-learn.org/stable/modules/generated/sklearn.naive_bayes.BernoulliNB.html#sklearn.naive_bayes.BernoulliNB" title="(in scikit-learn v1.9)"><code class="xref py py-class docutils literal notranslate"><span class="pre">BernoulliNB</span></code></a>; otherwise <code class="docutils literal notranslate"><span class="pre">t</span></code> is the midpoint of
+<a class="reference external" href="https://scikit-learn.org/stable/modules/generated/sklearn.naive_bayes.BernoulliNB.html#sklearn.naive_bayes.BernoulliNB" title="(in scikit-learn v1.10)"><code class="xref py py-class docutils literal notranslate"><span class="pre">BernoulliNB</span></code></a>; otherwise <code class="docutils literal notranslate"><span class="pre">t</span></code> is the midpoint of
 their range, so that two values such as {1, 2} stay apart.</p></li>
 <li><p><strong>Gaussian</strong> features with zero variance in training are ignored.</p></li>
 </ul>
@@ -939,7 +939,12 @@ weights.</p></li>
 <li><p>Choose a root (<code class="docutils literal notranslate"><span class="pre">root</span></code>) and direct every edge away from it.</p></li>
 </ol>
 <p>The choice of root does not change which attributes are connected, only the
-direction of the edges.</p>
+direction of the edges. The predictions do depend on it, because a continuous
+attribute is discretized as a parent and Gaussian as a child, and because of
+the smoothing. On the iris, wine and breast cancer data the cross-validated log
+loss of the worst root is 40 to 75% higher than that of the best one. The
+default is the first column, so the order of the columns matters too; <code class="docutils literal notranslate"><span class="pre">root</span></code>
+can be chosen by cross-validation.</p>
 </section>
 <section id="mixed-data">
 <h3><a class="toc-backref" href="#id45" role="doc-backlink">Mixed data</a><a class="headerlink" href="#mixed-data" title="Link to this heading">#</a></h3>
@@ -1094,7 +1099,7 @@ of the conditionals of a network.</p>
 <section id="supervised-discretization">
 <span id="discretization"></span><h2><a class="toc-backref" href="#id50" role="doc-backlink">Supervised discretization</a><a class="headerlink" href="#supervised-discretization" title="Link to this heading">#</a></h2>
 <p>By default the models discretize their continuous attributes with
-<a class="reference external" href="https://scikit-learn.org/stable/modules/generated/sklearn.preprocessing.KBinsDiscretizer.html#sklearn.preprocessing.KBinsDiscretizer" title="(in scikit-learn v1.9)"><code class="xref py py-class docutils literal notranslate"><span class="pre">KBinsDiscretizer</span></code></a> (<code class="docutils literal notranslate"><span class="pre">n_bins</span></code>, <code class="docutils literal notranslate"><span class="pre">strategy</span></code>),
+<a class="reference external" href="https://scikit-learn.org/stable/modules/generated/sklearn.preprocessing.KBinsDiscretizer.html#sklearn.preprocessing.KBinsDiscretizer" title="(in scikit-learn v1.10)"><code class="xref py py-class docutils literal notranslate"><span class="pre">KBinsDiscretizer</span></code></a> (<code class="docutils literal notranslate"><span class="pre">n_bins</span></code>, <code class="docutils literal notranslate"><span class="pre">strategy</span></code>),
 which does not look at the class. The entropy discretization of Fayyad and
 Irani (1993), the usual choice in the AnDE and ALR literature, places the
 cut-points where the class changes instead. It splits each attribute
@@ -1365,14 +1370,18 @@ weighted objectives and of the conditionals of TAN and KDB run in compiled
 Numba kernels. They are compiled on the first use of each model and cached
 on disk: after installing or upgrading the package, the first fit of a
 model takes longer (on a laptop, a few seconds for MixedNB, AnJE or TAN,
-and 15 to 30 s for AnDE and WeightedAnDE), and later sessions load the
+and 20 to 40 s for AnDE and WeightedAnDE), and later sessions load the
 compiled code in a fraction of a second.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">n_jobs</span></code> sets the number of threads of those kernels (1 by default,
 <code class="docutils literal notranslate"><span class="pre">-1</span></code> for all processors). The threaded version of a kernel is compiled
 the first time it is used, so a model run with several threads for the
-first time pays that compilation once more. The weights of the weighted
-models are optimized by L-BFGS-B in a single thread, with the objective of
-ALR evaluated in <code class="docutils literal notranslate"><span class="pre">n_jobs</span></code> threads.</p></li>
+first time pays that compilation once more. L-BFGS-B itself runs in a
+single thread, and evaluates the objective of the weights in <code class="docutils literal notranslate"><span class="pre">n_jobs</span></code>.</p></li>
+<li><p>A process that uses the models holds about 100 MB more than one that only
+imports scikit-learn, nearly all of it Numba and its compiler, which are
+loaded once whatever the number of models. The session that compiles the
+kernels takes a few hundred MB, so <code class="docutils literal notranslate"><span class="pre">python</span> <span class="pre">-m</span> <span class="pre">skbn</span></code> after installing also
+spares the later ones that memory.</p></li>
 <li><p>TAN and KDB compute the conditional mutual information of every pair of
 attributes: the time grows with <span class="math notranslate nohighlight">\(n d^2\)</span> and the matrix
 <code class="docutils literal notranslate"><span class="pre">conditional_mutual_info_</span></code> holds <span class="math notranslate nohighlight">\(d^2\)</span> values (800 MB for 10,000
