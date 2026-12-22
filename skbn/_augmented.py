@@ -50,6 +50,7 @@ from ._kernels import (
     IGNORED,
     LOG_ZERO,
     ConditionalTables,
+    _log_softmax,
     _threads,
     _weighted_geometric_gradient,
     _weighted_geometric_scores,
@@ -557,9 +558,7 @@ class _BaseAugmentedNB(
         C : array-like of shape (n_samples, n_classes)
             Returns the log-probability of the samples for each class.
         """
-        jll = self._joint_log_likelihood(X)
-        log_prob = jll - logsumexp(jll, axis=1, keepdims=True)
-        return np.nan_to_num(log_prob, nan=-np.log(jll.shape[1]))
+        return _log_softmax(self._joint_log_likelihood(X))
 
     def predict_proba(self, X):
         """

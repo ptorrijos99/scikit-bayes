@@ -12,6 +12,8 @@ NumPy's order of summation.
 import numba as nb
 import numpy as np
 
+from ._runtime import _FLOAT_MAX
+
 
 @nb.njit(cache=True)
 def _pairwise_block(a, lo, n):
@@ -339,3 +341,33 @@ def _weighted_arithmetic_gradient(
                     j = np.uintp(index[base + t] + shift)
                     grad[j] += du[c, m] if ones else values[start + t] * du[c, m]
     return grad
+
+
+@nb.njit(cache=True, error_model="numpy")
+def _log_softmax(scores):
+    """Log-probabilities of the classes from their scores, both of shape
+    (n, n_classes). The largest score of a sample is taken from the others
+    first: they can all be near ``LOG_ZERO``, where a float has six decimals
+    left. A sample with a ``NaN`` or an infinite largest score gets the uniform
+    distribution, and any other ``-inf`` the lowest float."""
+    n, n_classes = scores.shape
+    out = np.empty((n, n_classes))
+    uniform = -np.log(n_classes)
+    for i in range(n):
+        best = 0
+        valid = True
+        for c in range(n_classes):
+            valid &= scores[i, c] == scores[i, c]
+            if scores[i, c] > scores[i, best]:
+                best = c
+        peak = scores[i, best]
+        valid &= np.abs(peak) < np.inf
+        rest = 0.0
+        for c in range(n_classes):
+            out[i, c] = scores[i, c] - peak
+            if c != best:
+                rest += np.exp(out[i, c])
+        norm = np.log1p(rest)
+        for c in range(n_classes):
+            out[i, c] = max(out[i, c] - norm, -_FLOAT_MAX) if valid else uniform
+    return out

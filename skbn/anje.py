@@ -35,7 +35,6 @@ from numbers import Integral, Real
 
 import numpy as np
 from numba import get_num_threads
-from scipy.special import logsumexp
 from sklearn.base import BaseEstimator, ClassifierMixin, _fit_context
 from sklearn.utils import Bunch
 from sklearn.utils._param_validation import Interval, StrOptions
@@ -60,6 +59,7 @@ from ._core import (
     _warn_not_converged,
 )
 from ._kernels import (
+    _log_softmax,
     _threads,
     join_cells_seen,
     join_counts,
@@ -448,8 +448,7 @@ class AnJE(_LabelInputMixin, ClassifierMixin, BaseEstimator):
         with _threads(self.n_jobs):
             scores = join_scores(codes_t, *self._cell_args(), table)
             self._drop_unseen_joins(scores, codes_t, unseen, table)
-        log_prob = scores - logsumexp(scores, axis=1, keepdims=True)
-        return np.nan_to_num(log_prob, nan=-np.log(scores.shape[1]))
+        return _log_softmax(scores)
 
     def predict_proba(self, X):
         """

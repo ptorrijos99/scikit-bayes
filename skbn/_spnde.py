@@ -19,7 +19,6 @@ from itertools import combinations
 from numbers import Integral, Real
 
 import numpy as np
-from scipy.special import logsumexp
 from sklearn.base import BaseEstimator, ClassifierMixin, _fit_context
 from sklearn.utils._param_validation import Interval, StrOptions
 from sklearn.utils.multiclass import unique_labels
@@ -44,6 +43,7 @@ from ._kernels import (
     GAUSSIAN,
     LOG_ZERO,
     SPnDETables,
+    _log_softmax,
     _threads,
     component_scores,
     count_pairs,
@@ -852,11 +852,9 @@ class _BaseAnDE(_LabelInputMixin, _ChildEncodingMixin, ClassifierMixin, BaseEsti
 
     @staticmethod
     def _normalize(scores):
-        log_prob = scores - logsumexp(scores, axis=1, keepdims=True)
-        log_prob = np.nan_to_num(log_prob, nan=-np.log(scores.shape[1]))
         # Below the smallest positive float the probability would underflow to
         # 0, and predict_log_proba would no longer be log(predict_proba)
-        return np.maximum(log_prob, _LOG_TINY)
+        return np.maximum(_log_softmax(scores), _LOG_TINY)
 
     def predict_proba(self, X):
         """

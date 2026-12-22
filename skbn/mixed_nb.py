@@ -40,6 +40,7 @@ from ._core import (
 from ._kernels import (
     _categorical_counts,
     _class_moments,
+    _log_softmax,
     _weighted_geometric_gradient,
     _weighted_geometric_scores,
 )
@@ -596,9 +597,7 @@ class MixedNB(_LabelInputMixin, ClassifierMixin, BaseEstimator):
         C : array-like of shape (n_samples, n_classes)
             Returns the log-probability of the samples for each class.
         """
-        jll = self._joint_log_likelihood(X)
-        log_prob_x = np.logaddexp.reduce(jll, axis=1)
-        return jll - np.atleast_2d(log_prob_x).T
+        return _log_softmax(self._joint_log_likelihood(X))
 
     def predict_proba(self, X):
         """

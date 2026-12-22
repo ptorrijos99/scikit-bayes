@@ -70,6 +70,7 @@ from ._spnde import (
 )
 from ._states import EvaluationInputs, _state_index
 from ._weighted import (
+    _log_softmax,
     _pairwise_sum,
     _weighted_arithmetic_gradient,
     _weighted_arithmetic_scores,
@@ -92,6 +93,7 @@ __all__ = [
     "_column_profiles",
     "_column_ranges",
     "_integer_codes",
+    "_log_softmax",
     "_pairwise_sum",
     "_state_index",
     "_table_codes",

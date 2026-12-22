@@ -6,9 +6,11 @@
 import numba as nb
 import numpy as np
 import pytest
+from scipy.special import logsumexp
 
 from skbn._kernels import (
     _Kernel,
+    _log_softmax,
     _pairwise_sum,
     _state_index,
     _threads,
@@ -70,3 +72,18 @@ def test_pairwise_sum_has_the_bits_of_numpy_sum(n):
     x = rng.normal(size=(20, n)) * 10.0 ** rng.uniform(-3, 6, size=(20, n))
     for row in x:
         assert _pairwise_sum(row, 0, n) == 0.0 + row.sum()
+
+
+def test_log_softmax_normalises_scores_of_any_size():
+    rng = np.random.RandomState(0)
+    scores = rng.normal(scale=20, size=(200, 3))
+    expected = scores - logsumexp(scores, axis=1, keepdims=True)
+    np.testing.assert_allclose(_log_softmax(scores), expected, atol=1e-13)
+    # Next to the clamped zero, sample values keep only six decimals
+    far = -1e10 + np.round(scores)
+    np.testing.assert_allclose(np.exp(_log_softmax(far)).sum(axis=1), 1, rtol=1e-14)
+    odd = np.array([[np.nan, 0, 1], [-np.inf] * 3, [-np.inf, 0, 0], [np.inf, 0, 0]])
+    np.testing.assert_allclose(
+        np.exp(_log_softmax(odd)),
+        [[1 / 3] * 3, [1 / 3] * 3, [0, 0.5, 0.5], [1 / 3] * 3],
+    )
