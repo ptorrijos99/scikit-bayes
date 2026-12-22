@@ -454,8 +454,8 @@ def test_component_gradient_matches_finite_differences(mixed_data, mean):
     design, Y = _training_design(model, X, y)
     lo, hi = model._component_bounds[1], model._component_bounds[2]
     rows = design.active[:, 1]
-    sub = design.component(1, rows, lo)
-    theta = np.random.RandomState(2).uniform(0.7, 1.3, size=hi - lo)
+    sub = design.component(1, rows, lo, hi)
+    theta = np.random.RandomState(2).uniform(0.7, 1.3, size=hi - lo + 1)
     _, grad = model._nll_and_grad(theta, sub, Y[rows])
     assert_gradient(lambda t: model._nll_and_grad(t, sub, Y[rows])[0], theta, grad)
 

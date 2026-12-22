@@ -369,15 +369,16 @@ class _Design(NamedTuple):
     intercept: Optional[np.ndarray]  # (n_samples, n_classes, n_models)
     active: np.ndarray  # (n_samples, n_models): takes part in the prediction
 
-    def component(self, m_idx, mask, lo):
-        """Component ``m_idx`` alone, on the samples in ``mask`` and with its
-        weights, which start at ``lo``."""
+    def component(self, m_idx, mask, lo, hi):
+        """Component ``m_idx`` alone, on the samples in ``mask``, with its
+        weights ``lo:hi`` followed by that of the unseen keys, which the
+        missing values of the training data have too."""
 
         def own(a):  # Its slice of an array with the models on the third axis
             return None if a is None else a[:, :, m_idx][mask][:, :, None]
 
         return _Design(
-            self.index[:, m_idx][mask][:, None] - lo,
+            np.minimum(self.index[:, m_idx][mask][:, None], hi) - lo,
             self.class_step,
             own(self.values),
             own(self.intercept),
@@ -1071,8 +1072,10 @@ class WeightedAnDE(AnDE):
                 rows = design.active[:, m_idx]
                 if rows.any():
                     theta[lo:hi] = self._optimize(
-                        theta[lo:hi], design.component(m_idx, rows, lo), Y[rows]
-                    )
+                        np.append(theta[lo:hi], theta[-1]),
+                        design.component(m_idx, rows, int(lo), int(hi)),
+                        Y[rows],
+                    )[:-1]
 
         _warn_not_converged(self._n_failed, self._n_problems, self.max_iter)
         self.coef_theta_ = theta
