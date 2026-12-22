@@ -7,6 +7,7 @@ and the fit of the discriminative weights."""
 
 import warnings
 from functools import lru_cache
+from itertools import repeat
 from numbers import Integral, Number
 
 import numpy as np
@@ -251,8 +252,7 @@ def _holds_labels(col, j, name):
         return False
     if all(issubclass(t, str) for t in types):
         return True
-    missing = np.array([_is_missing(v) for v in values], dtype=bool)
-    other = {type(v) for v in values[~missing] if not isinstance(v, str)}
+    other = {type(v) for v in values if not (isinstance(v, str) or _is_missing(v))}
     if other:
         kinds = "numbers" if all(issubclass(t, Number) for t in other) else "objects"
         # The words of the error that check_array raises on such objects,
@@ -375,18 +375,10 @@ class _LabelEncoder:
                 else:
                     codes.append(table[cat_codes])
             else:
-                values = col.to_numpy(dtype=object) if hasattr(col, "to_numpy") else col
-                missing = np.array([_is_missing(v) for v in values], dtype=bool)
-                if missing.any():
-                    labels, inverse = np.unique(values[~missing], return_inverse=True)
-                    self.labels.append(labels.astype(object))
-                    encoded = np.full(len(values), np.nan, dtype=np.float64)
-                    encoded[~missing] = inverse.reshape(-1)
-                    codes.append(encoded)
-                else:
-                    labels, inverse = np.unique(values, return_inverse=True)
-                    self.labels.append(labels.astype(object))
-                    codes.append(inverse.reshape(-1).astype(np.int64))
+                values = _as_objects(col)
+                labels = sorted(v for v in set(values) if not _is_missing(v))
+                self.labels.append(np.array(labels, dtype=object))
+                codes.append(_label_codes(values, {v: k for k, v in enumerate(labels)}))
         self._index = [{v: k for k, v in enumerate(lab)} for lab in self.labels]
         return self._replace(X, codes)
 
@@ -407,22 +399,7 @@ class _LabelEncoder:
                 else:
                     codes.append(table[cat_codes])
             else:
-                values = col.to_numpy(dtype=object) if hasattr(col, "to_numpy") else col
-                missing = np.array([_is_missing(v) for v in values], dtype=bool)
-                if missing.any():
-                    encoded = np.full(len(values), np.nan, dtype=np.float64)
-                    encoded[~missing] = np.fromiter(
-                        (index.get(v, -1) for v in values[~missing]),
-                        np.int64,
-                        int((~missing).sum()),
-                    )
-                    codes.append(encoded)
-                else:
-                    codes.append(
-                        np.fromiter(
-                            (index.get(v, -1) for v in values), np.int64, len(values)
-                        )
-                    )
+                codes.append(_label_codes(_as_objects(col), index))
         return self._replace(X, codes)
 
     def _replace(self, X, codes):
@@ -434,12 +411,32 @@ class _LabelEncoder:
             for j, c in zip(self.columns, codes):
                 X.isetitem(j, c)
             return X
-        if X.dtype.kind in "SU":
+        if len(self.columns) == X.shape[1]:
             return np.column_stack(codes)
         X = X.copy()
         for j, c in zip(self.columns, codes):
             X[:, j] = c
         return X
+
+
+def _as_objects(col):
+    """The values of a column of labels, an array of Python objects."""
+    if hasattr(col, "to_numpy"):
+        return col.to_numpy(dtype=object)
+    return col.astype(object)
+
+
+def _label_codes(values, index):
+    """Code of every label in ``values`` from the dictionary ``index``, -1
+    for the labels that are not in it; as floats, with ``NaN`` for the
+    missing values, when there are any."""
+    codes = np.fromiter(map(index.get, values, repeat(-1)), np.int64, len(values))
+    unknown = np.flatnonzero(codes < 0)
+    missing = [i for i in unknown if _is_missing(values[i])]
+    if missing:
+        codes = codes.astype(np.float64)
+        codes[missing] = np.nan
+    return codes
 
 
 def _label_order(values, j):
