@@ -422,8 +422,9 @@ def test_compiled_objective_equals_its_array_form(
         # On ARM, SciPy's compiled sparse product fuses each product and sum
         # into one rounding (FMA), the kernels round twice. The arithmetic
         # pool follows SciPy's logsumexp from 1.15 on, and takes exp from the
-        # compiler's math library, NumPy from its own
-        np.testing.assert_allclose(scores, expected_scores, rtol=1e-13)
+        # compiler's math library, NumPy from its own. A score can be the small
+        # difference of larger terms, hence the absolute tolerance
+        np.testing.assert_allclose(scores, expected_scores, rtol=1e-13, atol=1e-12)
     # The softmax of the scores takes exp from the compiler's math library too
     np.testing.assert_allclose(nll, expected_nll, rtol=1e-13)
     np.testing.assert_allclose(grad, expected_grad, rtol=1e-11, atol=1e-11)
