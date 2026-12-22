@@ -379,7 +379,8 @@ def _array_objective(model, theta, design, Y):
     du = dscores[:, :, None] * weight
     if q is not None:
         du -= q * du.sum(axis=1, keepdims=True)
-    return -np.sum(log_prob * Y), _operator(design, theta.size).T @ du.ravel()
+    grad = _operator(design, theta.size).T @ du.ravel()
+    return scores, -np.sum(log_prob * Y), grad
 
 
 @pytest.mark.parametrize("scope", SCOPES)
@@ -392,7 +393,8 @@ def _array_objective(model, theta, design, Y):
 def test_compiled_objective_equals_its_array_form(
     mixed_data, scope, level, min_count, mean, average
 ):
-    # The kernels take the operations of the array form in the same order
+    # The kernels take the operations of the array form in the same order, so
+    # the scores of the geometric pool, sums of products, have the same bits
     X, y = mixed_data
     model = WeightedAnDE(
         n_dependence=1,
@@ -410,21 +412,21 @@ def test_compiled_objective_equals_its_array_form(
     rng = np.random.RandomState(2)
     theta = model.coef_theta_ + rng.uniform(-0.3, 0.3, size=model.n_weights_)
     nll, grad = model._nll_and_grad(theta, design, Y)
-    expected_nll, expected_grad = _array_objective(model, theta, design, Y)
+    expected_scores, expected_nll, expected_grad = _array_objective(
+        model, theta, design, Y
+    )
+    scores = model._scores(theta, design)
     if mean == "geometric" and platform.machine().lower() in ("x86_64", "amd64"):
-        assert nll == expected_nll
-        np.testing.assert_array_equal(grad, expected_grad)
-    elif mean == "geometric":
-        # On ARM, SciPy's compiled sparse product fuses each product and sum
-        # into one rounding (FMA), the kernels round twice: equal to rounding
-        np.testing.assert_allclose(nll, expected_nll, rtol=1e-13)
-        np.testing.assert_allclose(grad, expected_grad, rtol=1e-11, atol=1e-11)
+        np.testing.assert_array_equal(scores, expected_scores)
     else:
-        # The kernels follow SciPy's logsumexp from 1.15 on and take exp from
-        # the compiler's math library, NumPy from its own: equal here, but
-        # not on every SciPy version and CPU
-        np.testing.assert_allclose(nll, expected_nll, rtol=1e-13)
-        np.testing.assert_allclose(grad, expected_grad, rtol=1e-11, atol=1e-11)
+        # On ARM, SciPy's compiled sparse product fuses each product and sum
+        # into one rounding (FMA), the kernels round twice. The arithmetic
+        # pool follows SciPy's logsumexp from 1.15 on, and takes exp from the
+        # compiler's math library, NumPy from its own
+        np.testing.assert_allclose(scores, expected_scores, rtol=1e-13)
+    # The softmax of the scores takes exp from the compiler's math library too
+    np.testing.assert_allclose(nll, expected_nll, rtol=1e-13)
+    np.testing.assert_allclose(grad, expected_grad, rtol=1e-11, atol=1e-11)
 
 
 @pytest.mark.parametrize("scope", SCOPES)
