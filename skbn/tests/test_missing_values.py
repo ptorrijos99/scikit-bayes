@@ -249,3 +249,15 @@ def test_kdb_without_parents_is_naive_bayes_with_missing_values(weighted):
     kdb = KDB(k=0, var_prior_weight=0.0, **params).fit(X, y, sample_weight=sw)
     nb = MixedNB(**params).fit(X, y, sample_weight=sw)
     assert_allclose(kdb.predict_proba(X), nb.predict_proba(X), rtol=1e-9)
+
+
+@pytest.mark.parametrize("model", [AnDE(), TAN(), AnJE()], ids=repr)
+def test_kmeans_bins_with_few_observed_values(model):
+    # An attribute with fewer observed values than n_bins
+    rng = np.random.RandomState(0)
+    X = rng.normal(size=(40, 2))
+    X[3:, 0] = np.nan
+    y = np.arange(40) % 2
+    model = clone(model).set_params(strategy="kmeans", gaussian_features=[0, 1])
+    proba = model.fit(X, y).predict_proba(X)
+    assert_allclose(proba.sum(axis=1), 1.0)

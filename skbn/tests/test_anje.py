@@ -457,6 +457,14 @@ def test_gaussian_alr_shows_only_its_parameters():
     assert "weight_scope" not in model.get_params()
 
 
+@pytest.mark.parametrize("model", [AnJE(), ALR()], ids=repr)
+def test_an_attribute_cannot_have_two_types(model):
+    X = np.random.RandomState(0).normal(size=(20, 2))
+    model = clone(model).set_params(categorical_features=[0], gaussian_features=[0])
+    with pytest.raises(ValueError, match="must be disjoint"):
+        model.fit(X, np.arange(20) % 2)
+
+
 @pytest.mark.parametrize("n_classes", [2, 3])
 @pytest.mark.parametrize("level", [1, 2, 3])
 @pytest.mark.parametrize("cached", [False, True])

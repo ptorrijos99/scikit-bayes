@@ -609,6 +609,15 @@ def _feature_indices(indices, n_features, name):
     return indices.tolist()
 
 
+def _check_disjoint_types(indices):
+    """Raise an error when a feature is in the list ``indices`` twice: the
+    categorical, Bernoulli and Gaussian ones, one after another."""
+    if len(set(indices)) != len(indices):
+        raise ValueError(
+            "Feature sets (categorical, bernoulli, gaussian) must be disjoint."
+        )
+
+
 class _Cuts:
     """Cut-points of a continuous attribute, whose codes are the intervals
     they delimit."""
@@ -687,6 +696,9 @@ def _fit_bins(col, y_idx, n_classes, n_bins, strategy, sample_weight=None):
         parse_version(sklearn.__version__).base_version
     ) >= parse_version("1.7"):
         kwargs["quantile_method"] = "linear"
+    if strategy == "kmeans":
+        # KMeans does not take more clusters than samples
+        n_bins = min(n_bins, len(col_valid))
     bins = KBinsDiscretizer(
         n_bins=n_bins, encode="ordinal", strategy=strategy, **kwargs
     )

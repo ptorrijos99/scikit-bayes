@@ -43,6 +43,7 @@ from sklearn.utils.validation import check_is_fitted
 
 from ._core import (
     _AttributeEncoder,
+    _check_disjoint_types,
     _check_label_types,
     _cut_points,
     _feature_indices,
@@ -286,17 +287,15 @@ class AnJE(_LabelInputMixin, ClassifierMixin, BaseEstimator):
         )
         labelled = _label_feature_indices(self)
         _check_label_types(labelled, gaussian)
+        discrete = _feature_indices(
+            self.categorical_features, n_features, "categorical_features"
+        ) + _feature_indices(self.bernoulli_features, n_features, "bernoulli_features")
+        _check_disjoint_types(discrete + gaussian)
         self._encoder = _AttributeEncoder(
             self.n_bins,
             self.strategy,
             gaussian_features=gaussian,
-            discrete_features=_feature_indices(
-                self.categorical_features, n_features, "categorical_features"
-            )
-            + _feature_indices(
-                self.bernoulli_features, n_features, "bernoulli_features"
-            )
-            + labelled,
+            discrete_features=discrete + labelled,
         )
         codes = self._encoder.fit_transform(X, y_idx, dtype=np.int32, sample_weight=sw)
 
