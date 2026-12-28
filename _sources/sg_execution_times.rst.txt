@@ -6,7 +6,7 @@
 
 Computation times
 =================
-**01:55.667** total execution time for 23 files **from all galleries**:
+**02:10.772** total execution time for 23 files **from all galleries**:
 
 .. container::
 
@@ -33,71 +33,71 @@ Computation times
      - Time
      - Mem (MB)
    * - :ref:`sphx_glr_auto_examples_anje_19_plot_anje_vs_alr.py` (``../examples/anje/19_plot_anje_vs_alr.py``)
-     - 00:38.943
+     - 00:43.045
      - 0.0
    * - :ref:`sphx_glr_auto_examples_tutorial_00_plot_tutorial.py` (``../examples/tutorial/00_plot_tutorial.py``)
-     - 00:23.021
+     - 00:25.806
      - 0.0
    * - :ref:`sphx_glr_auto_examples_hybrid_12_plot_weight_scope.py` (``../examples/hybrid/12_plot_weight_scope.py``)
-     - 00:12.784
+     - 00:16.504
      - 0.0
    * - :ref:`sphx_glr_auto_examples_hybrid_25_plot_weight_rules.py` (``../examples/hybrid/25_plot_weight_rules.py``)
-     - 00:09.659
+     - 00:10.651
      - 0.0
    * - :ref:`sphx_glr_auto_examples_ande_05_plot_aode_mixed_demo.py` (``../examples/ande/05_plot_aode_mixed_demo.py``)
-     - 00:06.971
+     - 00:07.660
      - 0.0
    * - :ref:`sphx_glr_auto_examples_integration_23_plot_continuous_table.py` (``../examples/integration/23_plot_continuous_table.py``)
-     - 00:04.254
+     - 00:04.862
      - 0.0
    * - :ref:`sphx_glr_auto_examples_anje_20_plot_gaussian_children.py` (``../examples/anje/20_plot_gaussian_children.py``)
-     - 00:04.007
+     - 00:04.205
      - 0.0
    * - :ref:`sphx_glr_auto_examples_hybrid_14_plot_calibration.py` (``../examples/hybrid/14_plot_calibration.py``)
-     - 00:03.227
-     - 0.0
-   * - :ref:`sphx_glr_auto_examples_mixednb_01_plot_mixednb_equivalence.py` (``../examples/mixednb/01_plot_mixednb_equivalence.py``)
-     - 00:02.657
+     - 00:03.897
      - 0.0
    * - :ref:`sphx_glr_auto_examples_hybrid_22_plot_weighted_networks.py` (``../examples/hybrid/22_plot_weighted_networks.py``)
-     - 00:01.991
+     - 00:02.536
      - 0.0
    * - :ref:`sphx_glr_auto_examples_ande_11_plot_order_cost.py` (``../examples/ande/11_plot_order_cost.py``)
-     - 00:01.773
+     - 00:02.105
+     - 0.0
+   * - :ref:`sphx_glr_auto_examples_mixednb_01_plot_mixednb_equivalence.py` (``../examples/mixednb/01_plot_mixednb_equivalence.py``)
+     - 00:01.840
      - 0.0
    * - :ref:`sphx_glr_auto_examples_discretization_21_plot_supervised_discretization.py` (``../examples/discretization/21_plot_supervised_discretization.py``)
-     - 00:01.194
+     - 00:01.323
      - 0.0
    * - :ref:`sphx_glr_auto_examples_ande_07_plot_a2de_xor_slice.py` (``../examples/ande/07_plot_a2de_xor_slice.py``)
-     - 00:00.866
+     - 00:01.076
      - 0.0
    * - :ref:`sphx_glr_auto_examples_mixednb_04_plot_mixednb_vs_pipeline.py` (``../examples/mixednb/04_plot_mixednb_vs_pipeline.py``)
-     - 00:00.806
+     - 00:01.027
      - 0.0
    * - :ref:`sphx_glr_auto_examples_integration_16_plot_pipeline_grid_search.py` (``../examples/integration/16_plot_pipeline_grid_search.py``)
-     - 00:00.803
+     - 00:00.920
      - 0.0
    * - :ref:`sphx_glr_auto_examples_discretization_15_plot_mdlp_discretizer.py` (``../examples/discretization/15_plot_mdlp_discretizer.py``)
-     - 00:00.448
-     - 0.0
-   * - :ref:`sphx_glr_auto_examples_kdb_18_plot_kdb_k_dependence.py` (``../examples/kdb/18_plot_kdb_k_dependence.py``)
-     - 00:00.438
+     - 00:00.534
      - 0.0
    * - :ref:`sphx_glr_auto_examples_ande_09_plot_arithmetic_vs_geometric_mean.py` (``../examples/ande/09_plot_arithmetic_vs_geometric_mean.py``)
-     - 00:00.407
+     - 00:00.503
+     - 0.0
+   * - :ref:`sphx_glr_auto_examples_kdb_18_plot_kdb_k_dependence.py` (``../examples/kdb/18_plot_kdb_k_dependence.py``)
+     - 00:00.502
      - 0.0
    * - :ref:`sphx_glr_auto_examples_ande_24_plot_units.py` (``../examples/ande/24_plot_units.py``)
-     - 00:00.351
-     - 0.0
-   * - :ref:`sphx_glr_auto_examples_tan_17_plot_tan_structure.py` (``../examples/tan/17_plot_tan_structure.py``)
-     - 00:00.350
+     - 00:00.442
      - 0.0
    * - :ref:`sphx_glr_auto_examples_hybrid_13_plot_compare_ande_interpretability.py` (``../examples/hybrid/13_plot_compare_ande_interpretability.py``)
-     - 00:00.301
+     - 00:00.419
+     - 0.0
+   * - :ref:`sphx_glr_auto_examples_tan_17_plot_tan_structure.py` (``../examples/tan/17_plot_tan_structure.py``)
+     - 00:00.398
      - 0.0
    * - :ref:`sphx_glr_auto_examples_ande_06_plot_aode_xor.py` (``../examples/ande/06_plot_aode_xor.py``)
-     - 00:00.248
+     - 00:00.307
      - 0.0
    * - :ref:`sphx_glr_auto_examples_ande_10_plot_unseen_states.py` (``../examples/ande/10_plot_unseen_states.py``)
-     - 00:00.168
+     - 00:00.209
      - 0.0
