@@ -13,7 +13,7 @@ scikit-bayes adds Bayesian network classifiers to scikit-learn. Every model foll
 
 - `MixedNB`: Naive Bayes with Gaussian, categorical and Bernoulli attributes in one model.
 - `WeightedNB`: Mixed Naive Bayes with discriminative exponent weights (WANBIA-C at level 1, weighted CCBN on Naive Bayes at levels 2 and 3).
-- `AnDE`: Averaged n-Dependence Estimators (AODE, A2DE), pooled with the arithmetic or the geometric mean.
+- `AnDE`: Averaged n-Dependence Estimators (AODE, A2DE), pooled with the arithmetic or the geometric mean of their joint probabilities or of their posteriors.
 - `WeightedAnDE`: AnDE with discriminative weights, one per component or one per factor of each component (the weighted CCBN of Zaidi et al., 2017), at four levels of granularity, fitted jointly or one component at a time (which gives the AnDE<sup>w</sup> of FedAnDE).
 - `RuleWeightedAnDE`: AnDE with component weights set by a rule on the training data instead of a discriminative fit. The options give MAPLMG and MAPLMD (Cerquides and López de Mántaras, 2005), WAODE (Jiang and Zhang, 2006), AVWAODE-KL (Yu et al., 2017) and COMP-AODE (Corani and Antonucci, 2014), at any order and with mixed attributes.
 - `AnJE` and `ALR`: Averaged n-Join Estimators and Accelerated Logistic Regression as defined by Zaidi et al. (2016), trained by default with the protocol of the paper.
@@ -58,13 +58,13 @@ The development version installs from GitHub:
 pip install git+https://github.com/ptorrijos99/scikit-bayes.git
 ```
 
-The models run in Numba kernels that are compiled the first time each model is used and then cached on disk, so the first fit after installing takes from a few seconds (`MixedNB`) to between 20 and 40 (`AnDE`), and later sessions start in a fraction of a second. To pay that once and check the installation:
+The models run in Numba kernels that are compiled the first time each model is used and then cached on disk, so the first fit and prediction after installing take from a few seconds (`AnJE`) to about half a minute (`AnDE`), and later sessions start without that wait. To compile everything at once, in parallel, and check the installation:
 
 ```bash
 python -m skbn
 ```
 
-It prints the versions, fits and evaluates every model on the iris data and verifies the results.
+It takes one or two minutes the first time and a few seconds afterwards. It prints the versions, fits and evaluates every model on the iris data and verifies the results.
 
 ## Documentation
 

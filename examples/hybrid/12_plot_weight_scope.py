@@ -20,16 +20,15 @@ the informative ones, and the models are trained on samples of increasing
 size.
 
 Every model keeps its default penalty, which pulls the weights towards 1,
-the generative model. With 100 samples the weights change little: the
-component weights give the log loss of AnDE (0.36) and the factor weights
-a slightly higher one (0.38 to 0.39). From 500 samples on every weighted
+the generative model. With 100 samples the weights change little, and every
+model has a log loss between 0.37 and 0.38. From 500 samples on every weighted
 model is better than AnDE, and the factor weights are the best from 2,000:
-with 10,000 samples their log loss is 0.19 to 0.20, against 0.21 to 0.23 for the
-component weights and 0.25 for AnDE, and their accuracy 0.92 against 0.90
+with 10,000 samples their log loss is 0.19 to 0.20, against 0.22 to 0.23 for
+the component weights and 0.26 for AnDE, and their accuracy 0.92 against 0.90
 for AnDE, since the component weights cannot undo the redundancy that
 every SPODE shares. The weights with more parameters take longer to train:
-about a second for the component weights of level 3 and four to five
-seconds for the other three, with 10,000 samples.
+with 10,000 samples, the factor weights take several times longer than the
+component weights.
 """
 
 # Author: The scikit-bayes Developers

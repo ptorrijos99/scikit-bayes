@@ -2,14 +2,32 @@
 
 All notable changes to scikit-bayes are listed here. The project follows [semantic versioning](https://semver.org/).
 
-## 1.6.1 (unreleased)
+## 1.6.1 (2026-12-28)
 
-The weights and the predictions are those of 1.6.0.
+The weights and the predictions are those of 1.6.0, except in the cases listed under Fixed.
+
+### Fixed
+
+- `WeightedAnDE` with factor weights, `average="posterior"` and `alpha=0` could raise `ZeroDivisionError`, depending on which model had been used first after installing. Every kernel now follows the rules of NumPy for a division by zero.
+- `WeightedAnDE` with `alpha=0` did not learn its weights in most configurations, without a warning, when a value of a super-parent lacked some class. It now learns them, and an objective that is not finite gives a `ConvergenceWarning`.
+- The predictions no longer depend on the units when they make the range of an attribute tiny. The cut-points at `1e-8` or less from one another were merged whatever that range was. The limit is now relative to it, for the models with `strategy="quantile"`, `"kmeans"` or `"uniform"`.
+- `RuleWeightedAnDE(rule="compression")` lost its weights when all the samples of a class had `sample_weight` 0.
+- `AnDE` asks for a new fit when `mean` is changed after `fit` on discrete data, where it ignored the change.
+- The models pickled with 1.5.1 can be cloned.
 
 ### Performance
 
 - `WeightedAnDE` and `GaussianALR` lay out the factor weights from the distinct factors of the training data, where they went through those of every sample. On large data that step was slow and took most of the memory: with `weight_level=2`, KDD Cup 09 Upselling (40 000 samples and 230 attributes) takes less than 6 GB in all. The fits that 1.6.0 made slower than 1.5.1 are now as fast or faster: on Gas Drift (11 128 samples, 128 continuous attributes and 6 classes) five iterations of `GaussianALR` take 28 s instead of the 78 of 1.5.1, and 0.5 GB instead of 9.6.
 - `WeightedAnDE` with `modular=True` and component weights took up to 1.4 times longer in 1.6.0 than in 1.5.1, and now takes between 0.65 and 0.8 times as long.
+- `python -m skbn` compiles the kernels in up to five processes, in less than half the time (from about three minutes to between 60 and 90 s on the same laptop), and covers those that were left out: the ones that train on large data, `WeightedAnDE` with factor weights, and `AnDE` and `AnJE` with missing values. The first fit after it no longer compiles anything with the default parameters.
+- The models with missing values use the kernels compiled for data without them, instead of compiling them again (about 20 s the first time with `AnDE`), and their codes take half the memory.
+
+### Documentation
+
+- The text of two examples, the comparison on continuous data and the granularity of the weights, still discussed the results of 1.5.1. It now matches the figures and the tables that 1.6.0 gives.
+- New examples on the units of the continuous attributes and on the rules of `RuleWeightedAnDE`. The section of the user guide on units is next to the models it is about.
+- The times of the first use of a model are measured again, and the user guide gives the right range for the effect of the root of TAN.
+- `RuleWeightedAnDE` says which of the published models smooth their estimates in another way.
 
 ## 1.6.0 (2026-12-28)
 
@@ -30,8 +48,7 @@ The predictions of `AnDE` and `WeightedAnDE` with continuous attributes no longe
 
 - `AnDE` on discrete attributes (categorical, binary or discretized) keeps one table of counts per pair of attributes, or per triple with `n_dependence=2`, where each component had its own, and multiplies the smoothed counts instead of adding their logarithms. The idea of a single table is that of the `XA2DE` engine of BayesNet and of the AnDE of Weka. On synthetic data with 60 000 samples, 30 attributes and 5 classes (median of five runs in one thread) `n_dependence=2` fits 2 times faster (0.50 to 0.25 s) and predicts 1.2 times (9.2 to 7.6 s), and the process takes 275 MB instead of 410; with `n_dependence=1` both are between 1.2 and 1.4 times faster. The gain in prediction is larger with many classes: 8.8 times with the 26 of Letter Recognition (3.5 to 0.4 s). The predictions are the same (to rounding). It applies without missing values or `sample_weight` in training, with `alpha` above 0 and the arithmetic mean, and when the tables take less memory than those of the components.
 - `WeightedAnDE` with component weights splits the samples to predict by the size of its scores, one per component. The size was that of the factor weights, so with `n_dependence=2` and many attributes the chunks had a few samples each and repeated a cost that is fixed per chunk. The index of the parent values of every component is also computed at once. Predicting 200 samples of 60 attributes takes 0.13 s instead of 2.2 in one thread, with the same results.
-
-- `WeightedAnDE` and `GaussianALR` no longer hold every factor of every training sample while they learn the weights, unless the training data are small. With factor weights each distinct factor is stored once. On KDD Cup 09 Upselling, discretized (40 000 samples, 230 attributes with 64 000 values in all), the process takes 4.4 GB, where those factors alone took 34. In exchange, those fits take between 1.2 and 1.7 times longer. When the factors take less than 128 MB they are still held, and the time is the same. With component weights and the arithmetic mean, the scores are kept in single precision and only for the classes that are needed, so the weights change by less than 1e-7. The other weights are the same (to rounding).
+- `WeightedAnDE` and `GaussianALR` no longer hold every factor of every training sample while they learn the weights, unless the training data are small. With factor weights each distinct factor is stored once. On KDD Cup 09 Upselling, discretized (40 000 samples, 230 attributes with 64 000 values in all), the process takes 4.4 GB with `weight_level=1`, where those factors alone took 34. In exchange, those fits take between 1.2 and 1.7 times longer. When the factors take less than 128 MB they are still held, and the time is the same. With component weights and the arithmetic mean, the scores are kept in single precision and only for the classes that are needed, so the weights change by about the tolerance of their optimization. The other weights are the same (to rounding).
 - `WeightedAnDE` with component weights that do not depend on the class and `average="posterior"` skips the optimization: those weights cancel, and the model is the generative one.
 - `AnDE` on discrete attributes with `n_dependence=1` also uses the table of pairs when it is large but takes less memory than the tables of the components. On Isolet, discretized (6 237 samples, 617 attributes and 26 classes), the process takes 0.6 GB instead of 1.2, and predicts 1.4 times faster. When the attributes have many values, the estimates of more of the states with few samples are computed on demand.
 - `AnDE` and `WeightedAnDE` count the continuous attributes sample by sample instead of attribute by attribute. On Isolet with its continuous attributes `AnDE` fits in 11 s instead of 34, with the same results.
