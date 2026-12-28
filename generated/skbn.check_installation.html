@@ -8,7 +8,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>check_installation &#8212; scikit-bayes 1.6.0.post1.dev1 documentation</title>
+    <title>check_installation &#8212; scikit-bayes 1.6.0.post1.dev3 documentation</title>
   
   
   
@@ -45,7 +45,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=8878045cc6db502f8baf" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=8878045cc6db502f8baf" />
 
-    <script src="../_static/documentation_options.js?v=9e15c3a9"></script>
+    <script src="../_static/documentation_options.js?v=0d95cdda"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/design-tabs.js?v=f930bc37"></script>
@@ -122,8 +122,8 @@
       
     
     
-    <img src="../_static/logo.png" class="logo__image only-light" alt="scikit-bayes 1.6.0.post1.dev1 documentation - Home"/>
-    <img src="../_static/logo.png" class="logo__image only-dark pst-js-only" alt="scikit-bayes 1.6.0.post1.dev1 documentation - Home"/>
+    <img src="../_static/logo.png" class="logo__image only-light" alt="scikit-bayes 1.6.0.post1.dev3 documentation - Home"/>
+    <img src="../_static/logo.png" class="logo__image only-dark pst-js-only" alt="scikit-bayes 1.6.0.post1.dev3 documentation - Home"/>
   
   
 </a></div>
@@ -515,11 +515,12 @@
 <span class="sig-prename descclassname"><span class="pre">skbn.</span></span><span class="sig-name descname"><span class="pre">check_installation</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">n_jobs</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#skbn.check_installation" title="Link to this definition">#</a></dt>
 <dd><p>Fit and evaluate every model once and report what it found.</p>
 <p>The first use of a model compiles its kernels, which takes from a second
-to some ten seconds per model and is cached on disk. Running this check
-after installing or upgrading pays that cost once, in one place, and
-verifies the results on the iris data: probabilities that are finite and
-sum to one, a training accuracy above 0.9, the equality of
-<a class="reference internal" href="skbn.MixedNB.html#skbn.MixedNB" title="skbn.MixedNB"><code class="xref py py-class docutils literal notranslate"><span class="pre">MixedNB</span></code></a> with scikit-learn’s <code class="docutils literal notranslate"><span class="pre">GaussianNB</span></code> and the cut-points of
+to half a minute per model and is cached on disk. Running this check after
+installing or upgrading pays that cost once, in one place and in less
+time, because it compiles in up to five processes. It then verifies the
+results on the iris data: probabilities that are finite and sum to one, a
+training accuracy above 0.9, the equality of <a class="reference internal" href="skbn.MixedNB.html#skbn.MixedNB" title="skbn.MixedNB"><code class="xref py py-class docutils literal notranslate"><span class="pre">MixedNB</span></code></a> with
+scikit-learn’s <code class="docutils literal notranslate"><span class="pre">GaussianNB</span></code> and the cut-points of
 <a class="reference internal" href="skbn.MDLPDiscretizer.html#skbn.MDLPDiscretizer" title="skbn.MDLPDiscretizer"><code class="xref py py-class docutils literal notranslate"><span class="pre">MDLPDiscretizer</span></code></a>. It is what <code class="docutils literal notranslate"><span class="pre">python</span> <span class="pre">-m</span> <span class="pre">skbn</span></code> runs.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>

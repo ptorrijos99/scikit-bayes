@@ -270,6 +270,37 @@ Zaidi et al. [4]_, which is described below.
 component that gives the sample a high probability counts more than the rest;
 with the posteriors, all of them count the same.
 
+Units of continuous attributes
+------------------------------
+
+A component of AnDE multiplies the probability of its super-parents by the
+conditionals of the other attributes, and with Gaussian children those of the
+continuous attributes are densities. A super-parent enters with the
+probability of its bin divided by the width of the bin. Every component is
+then a density of all the attributes, and the predictions of ``AnDE`` and of
+its weighted versions do not depend on the units of the data. The first and the
+last bin end at the smallest and the largest training value, and the term
+that keeps the variances away from zero is a fraction of the variance of each
+attribute.
+
+HAODE, and the versions of the package before 1.6, use the probability of the
+bin alone, which ``continuous_parents="probability"`` still does:
+
+.. code-block:: python
+
+    clf = AnDE(continuous_parents="probability")
+    clf.fit(X, y)
+
+Each component is then a density of different attributes. The arithmetic mean
+adds them up, and the weight of each one depends on the units: changing one
+attribute from metres to millimetres divides by 1000 every component where it
+is a child, and leaves the one where it is the parent. Standardize the
+attributes before fitting to compare such models. The option matters only
+with Gaussian children, and in the geometric mean of ``AnDE`` only when the
+scales of the attributes differ by several orders of magnitude.
+:ref:`sphx_glr_auto_examples_ande_24_plot_units.py` shows the decision
+boundary of both options with a length in metres and in millimetres.
+
 WeightedAnDE
 ------------
 
@@ -390,7 +421,9 @@ these combinations:
 
 They were proposed for ``n_dependence=1`` and discrete attributes. Here every
 rule takes any order, continuous attributes, missing values and
-``sample_weight``, and the estimates are smoothed as in AnDE.
+``sample_weight``, and the estimates are smoothed as in AnDE. The original
+WAODE, AVWAODE-KL and COMP-AODE use a weaker smoothing, so on small samples
+their predictions can differ from these.
 
 ``rule="map"`` evaluates every training sample with the components fitted
 without it, since a component that has seen the sample is too confident
@@ -406,6 +439,9 @@ super-parents and the pooled variances are those of all the samples.
     clf = RuleWeightedAnDE(rule="mutual_info")  # WAODE
     clf.fit(X, y)
     clf.weight_table()
+
+:ref:`sphx_glr_auto_examples_hybrid_25_plot_weight_rules.py` compares the five
+models and their weights.
 
 AnJE and ALR
 ------------
@@ -529,7 +565,7 @@ The choice of root does not change which attributes are connected, only the
 direction of the edges. The predictions do depend on it, because a continuous
 attribute is discretized as a parent and Gaussian as a child, and because of
 the smoothing. On the iris, wine and breast cancer data the cross-validated log
-loss of the worst root is 40 to 75% higher than that of the best one. The
+loss of the worst root is 40 to 95% higher than that of the best one. The
 default is the first column, so the order of the columns matters too; ``root``
 can be chosen by cross-validation.
 
@@ -803,36 +839,7 @@ On the 150 samples of iris the Gaussians win; on wine and on the 30 skewed
 measurements of the breast cancer data the intervals give a lower log loss,
 above all to TAN.
 
-Units of continuous attributes
-------------------------------
-
-A component of AnDE multiplies the probability of its super-parents by the
-conditionals of the other attributes, and with Gaussian children those of the
-continuous attributes are densities. A super-parent enters with the
-probability of its bin divided by the width of the bin. Every component is
-then a density of all the attributes, and the predictions of ``AnDE`` and
-``WeightedAnDE`` do not depend on the units of the data. The first and the
-last bin end at the smallest and the largest training value, and the term
-that keeps the variances away from zero is a fraction of the variance of each
-attribute.
-
-HAODE, and the versions of the package before 1.6, use the probability of the
-bin alone, which ``continuous_parents="probability"`` still does:
-
-.. code-block:: python
-
-    clf = AnDE(continuous_parents="probability")
-    clf.fit(X, y)
-
-Each component is then a density of different attributes. The arithmetic mean
-adds them up, and the weight of each one depends on the units: changing one
-attribute from metres to millimetres divides by 1000 every component where it
-is a child, and leaves the one where it is the parent. Standardize the
-attributes before fitting to compare such models. The option matters only
-with Gaussian children, and in the geometric mean of ``AnDE`` only when the
-scales of the attributes differ by several orders of magnitude.
-
-The same discretization is available as a transformer,
+The MDL discretization is also available as a transformer,
 :class:`skbn.MDLPDiscretizer`, together with
 :class:`skbn.DecisionTreeDiscretizer`, which uses the thresholds of a
 decision tree fitted on each attribute, with at most ``n_bins`` leaves. In a
@@ -971,9 +978,9 @@ estimates its children on more cells as ``n`` grows.
 * ``n=2`` (A2DE) has :math:`d(d-1)/2` components (1,225 with 50
   attributes) and pays off on large training sets. Components whose parents
   are constant in training share their tables, so the cost grows with the
-  informative attributes. On a laptop, A2DE fits 90% of Census-Income (41
-  attributes) in about 9 s and of Covertype (54 attributes, 520,000 rows) in
-  about 40 s.
+  informative attributes. In one thread and with discretized
+  attributes, A2DE fits 240,000 rows of Census-Income (40 attributes) in
+  about 8 s and 465,000 rows of Covertype (54 attributes) in about 30 s.
 * ``n>=3`` rarely pays for its cost, which grows combinatorially.
 
 Discretization
@@ -1013,9 +1020,10 @@ Computational considerations
   weighted objectives and of the conditionals of TAN and KDB run in compiled
   Numba kernels. They are compiled on the first use of each model and cached
   on disk: after installing or upgrading the package, the first fit of a
-  model takes longer (on a laptop, a few seconds for MixedNB, AnJE or TAN,
-  and 20 to 40 s for AnDE and WeightedAnDE), and later sessions load the
-  compiled code in a fraction of a second.
+  model takes longer (on a laptop, a few seconds for MixedNB and AnJE, about
+  half a minute for AnDE and up to a minute for WeightedAnDE), and later
+  sessions load the compiled code. ``python -m skbn`` compiles all of them
+  at once, in parallel (see :ref:`check_installation`).
 * ``n_jobs`` sets the number of threads of those kernels (1 by default,
   ``-1`` for all processors). The threaded version of a kernel is compiled
   the first time it is used, so a model run with several threads for the

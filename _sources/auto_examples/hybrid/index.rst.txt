@@ -4,13 +4,14 @@
 
 .. _hybrid_examples:
 
-Discriminatively weighted models
---------------------------------
+Weighted models
+---------------
 
 Generative models with weights learned discriminatively, on the components
 of an ensemble or on the factors of a single network (WeightedTAN and
 WeightedKDB): the granularity of the weights, how to read them and their
-effect on calibration.
+effect on calibration. The last example compares the published rules that
+weight the components of AnDE without that fit.
 
 
 
@@ -88,6 +89,23 @@ effect on calibration.
     </div>
 
 
+.. raw:: html
+
+    <div class="sphx-glr-thumbcontainer" tooltip="skbn.AnDE gives the same weight to every component. Several models of the literature weight them with a rule on the training data instead, and skbn.RuleWeightedAnDE has them as combinations of two parameters, rule and average:">
+
+.. only:: html
+
+  .. image:: /auto_examples/hybrid/images/thumb/sphx_glr_25_plot_weight_rules_thumb.png
+    :alt:
+
+  :doc:`/auto_examples/hybrid/25_plot_weight_rules`
+
+.. raw:: html
+
+      <div class="sphx-glr-thumbnail-title">Published ways of weighting the components</div>
+    </div>
+
+
 .. thumbnail-parent-div-close
 
 .. raw:: html
@@ -102,4 +120,5 @@ effect on calibration.
    /auto_examples/hybrid/13_plot_compare_ande_interpretability
    /auto_examples/hybrid/14_plot_calibration
    /auto_examples/hybrid/22_plot_weighted_networks
+   /auto_examples/hybrid/25_plot_weight_rules
 

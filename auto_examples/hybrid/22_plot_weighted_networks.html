@@ -8,7 +8,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Weighted TAN and KDB on duplicated attributes &#8212; scikit-bayes 1.6.0.post1.dev1 documentation</title>
+    <title>Weighted TAN and KDB on duplicated attributes &#8212; scikit-bayes 1.6.0.post1.dev3 documentation</title>
   
   
   
@@ -45,14 +45,14 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=8878045cc6db502f8baf" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=8878045cc6db502f8baf" />
 
-    <script src="../../_static/documentation_options.js?v=9e15c3a9"></script>
+    <script src="../../_static/documentation_options.js?v=0d95cdda"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/design-tabs.js?v=f930bc37"></script>
     <script>DOCUMENTATION_OPTIONS.pagename = 'auto_examples/hybrid/22_plot_weighted_networks';</script>
     <link rel="index" title="Index" href="../../genindex.html" />
     <link rel="search" title="Search" href="../../search.html" />
-    <link rel="next" title="Discretization" href="../discretization/index.html" />
+    <link rel="next" title="Published ways of weighting the components" href="25_plot_weight_rules.html" />
     <link rel="prev" title="Calibration of generative and weighted models" href="14_plot_calibration.html" />
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="docsearch:language" content="en"/>
@@ -122,8 +122,8 @@
       
     
     
-    <img src="../../_static/logo.png" class="logo__image only-light" alt="scikit-bayes 1.6.0.post1.dev1 documentation - Home"/>
-    <img src="../../_static/logo.png" class="logo__image only-dark pst-js-only" alt="scikit-bayes 1.6.0.post1.dev1 documentation - Home"/>
+    <img src="../../_static/logo.png" class="logo__image only-light" alt="scikit-bayes 1.6.0.post1.dev3 documentation - Home"/>
+    <img src="../../_static/logo.png" class="logo__image only-dark pst-js-only" alt="scikit-bayes 1.6.0.post1.dev3 documentation - Home"/>
   
   
 </a></div>
@@ -435,6 +435,7 @@
 <li class="toctree-l2"><a class="reference internal" href="../ande/09_plot_arithmetic_vs_geometric_mean.html">Arithmetic or geometric mean with a failing sensor</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../ande/10_plot_unseen_states.html">Rare and unseen parent values</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../ande/11_plot_order_cost.html">Cost of the order of dependence</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../ande/24_plot_units.html">Units of the continuous attributes</a></li>
 </ul>
 </details></li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../anje/index.html">Averaged n-join estimators</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
@@ -450,11 +451,12 @@
 <li class="toctree-l2"><a class="reference internal" href="../kdb/18_plot_kdb_k_dependence.html">Choosing k: KDB with increasing dependence</a></li>
 </ul>
 </details></li>
-<li class="toctree-l1 current active has-children"><a class="reference internal" href="index.html">Discriminatively weighted models</a><details open="open"><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul class="current">
+<li class="toctree-l1 current active has-children"><a class="reference internal" href="index.html">Weighted models</a><details open="open"><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul class="current">
 <li class="toctree-l2"><a class="reference internal" href="12_plot_weight_scope.html">Component or factor weights: data efficiency and cost</a></li>
 <li class="toctree-l2"><a class="reference internal" href="13_plot_compare_ande_interpretability.html">Component weights as a selection of super-parents</a></li>
 <li class="toctree-l2"><a class="reference internal" href="14_plot_calibration.html">Calibration of generative and weighted models</a></li>
 <li class="toctree-l2 current active"><a class="current reference internal" href="#">Weighted TAN and KDB on duplicated attributes</a></li>
+<li class="toctree-l2"><a class="reference internal" href="25_plot_weight_rules.html">Published ways of weighting the components</a></li>
 </ul>
 </details></li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../discretization/index.html">Discretization</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
@@ -511,7 +513,7 @@
     <li class="breadcrumb-item"><a href="../index.html" class="nav-link">Example Gallery</a></li>
     
     
-    <li class="breadcrumb-item"><a href="index.html" class="nav-link">Discriminatively weighted models</a></li>
+    <li class="breadcrumb-item"><a href="index.html" class="nav-link">Weighted models</a></li>
     
     <li class="breadcrumb-item active" aria-current="page"><span class="ellipsis">Weighted TAN and KDB on duplicated attributes</span></li>
   </ul>
@@ -767,7 +769,7 @@ WeightedKDB log loss 0.520, log-odds 1.14 times the true ones
 <a href="https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.show.html#matplotlib.pyplot.show" title="matplotlib.pyplot.show" class="sphx-glr-backref-module-matplotlib-pyplot sphx-glr-backref-type-py-function"><span class="n">plt</span><span class="o">.</span><span class="n">show</span></a><span class="p">()</span>
 </pre></div>
 </div>
-<p class="sphx-glr-timing"><strong>Total running time of the script:</strong> (0 minutes 1.359 seconds)</p>
+<p class="sphx-glr-timing"><strong>Total running time of the script:</strong> (0 minutes 1.991 seconds)</p>
 <div class="sphx-glr-footer sphx-glr-footer-example docutils container" id="sphx-glr-download-auto-examples-hybrid-22-plot-weighted-networks-py">
 <div class="sphx-glr-download sphx-glr-download-jupyter docutils container">
 <p><a class="reference download internal" download="" href="../../_downloads/bf49d882f22f70a3f8a8de115672bf22/22_plot_weighted_networks.ipynb"><code class="xref download docutils literal notranslate"><span class="pre">Download</span> <span class="pre">Jupyter</span> <span class="pre">notebook:</span> <span class="pre">22_plot_weighted_networks.ipynb</span></code></a></p>
@@ -802,11 +804,11 @@ WeightedKDB log loss 0.520, log-odds 1.14 times the true ones
       </div>
     </a>
     <a class="right-next"
-       href="../discretization/index.html"
+       href="25_plot_weight_rules.html"
        title="next page">
       <div class="prev-next-info">
         <p class="prev-next-subtitle">next</p>
-        <p class="prev-next-title">Discretization</p>
+        <p class="prev-next-title">Published ways of weighting the components</p>
       </div>
       <i class="fa-solid fa-angle-right"></i>
     </a>

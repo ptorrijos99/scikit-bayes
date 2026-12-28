@@ -8,7 +8,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Example Gallery &#8212; scikit-bayes 1.6.0.post1.dev1 documentation</title>
+    <title>Example Gallery &#8212; scikit-bayes 1.6.0.post1.dev3 documentation</title>
   
   
   
@@ -45,7 +45,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=8878045cc6db502f8baf" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=8878045cc6db502f8baf" />
 
-    <script src="../_static/documentation_options.js?v=9e15c3a9"></script>
+    <script src="../_static/documentation_options.js?v=0d95cdda"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/design-tabs.js?v=f930bc37"></script>
@@ -122,8 +122,8 @@
       
     
     
-    <img src="../_static/logo.png" class="logo__image only-light" alt="scikit-bayes 1.6.0.post1.dev1 documentation - Home"/>
-    <img src="../_static/logo.png" class="logo__image only-dark pst-js-only" alt="scikit-bayes 1.6.0.post1.dev1 documentation - Home"/>
+    <img src="../_static/logo.png" class="logo__image only-light" alt="scikit-bayes 1.6.0.post1.dev3 documentation - Home"/>
+    <img src="../_static/logo.png" class="logo__image only-dark pst-js-only" alt="scikit-bayes 1.6.0.post1.dev3 documentation - Home"/>
   
   
 </a></div>
@@ -499,7 +499,8 @@ attributes, and its equivalence with the scikit-learn estimators.</p>
 <section id="generative-ande-models">
 <h2>Generative AnDE Models<a class="headerlink" href="#generative-ande-models" title="Link to this heading">#</a></h2>
 <p>Averaged n-Dependence Estimators: what they solve that Naive Bayes cannot,
-how their components are combined, and what the order of dependence costs.</p>
+how their components are combined, what the order of dependence costs and
+why the units of the data do not matter.</p>
 <div class="sphx-glr-thumbnails"><div class="sphx-glr-thumbcontainer" tooltip="A monitored system has a continuous measurement and a categorical operating mode with three values. An instance is an anomaly (class 1) under a rule that depends on the mode: the measurement is above 1 in mode 0, below -1 in mode 1 and between -0.5 and 0.5 in mode 2. The mode and the measurement are independent of each other, and neither says much about the class on its own."><img alt="" src="../_images/sphx_glr_05_plot_aode_mixed_demo_thumb.png" />
 <p><a class="reference internal" href="ande/05_plot_aode_mixed_demo.html"><span class="doc">Context-dependent rules on mixed data</span></a></p>
   <div class="sphx-glr-thumbnail-title">Context-dependent rules on mixed data</div>
@@ -518,6 +519,9 @@ how their components are combined, and what the order of dependence costs.</p>
 </div><div class="sphx-glr-thumbcontainer" tooltip="An AnDE of order $n$ has one component for every set of $n$ attributes, so an ensemble over $d$ attributes has $\binom{d}{n}$ components:"><img alt="" src="../_images/sphx_glr_11_plot_order_cost_thumb.png" />
 <p><a class="reference internal" href="ande/11_plot_order_cost.html"><span class="doc">Cost of the order of dependence</span></a></p>
   <div class="sphx-glr-thumbnail-title">Cost of the order of dependence</div>
+</div><div class="sphx-glr-thumbcontainer" tooltip="Writing a length in metres or in millimetres says nothing about the class, so it should not change a prediction. In an ensemble of SPnDEs it can."><img alt="" src="../_images/sphx_glr_24_plot_units_thumb.png" />
+<p><a class="reference internal" href="ande/24_plot_units.html"><span class="doc">Units of the continuous attributes</span></a></p>
+  <div class="sphx-glr-thumbnail-title">Units of the continuous attributes</div>
 </div></div></section>
 <section id="averaged-n-join-estimators">
 <h2>Averaged n-join estimators<a class="headerlink" href="#averaged-n-join-estimators" title="Link to this heading">#</a></h2>
@@ -547,12 +551,13 @@ on at most k other attributes: how k trades expressiveness for data.</p>
 <p><a class="reference internal" href="kdb/18_plot_kdb_k_dependence.html"><span class="doc">Choosing k: KDB with increasing dependence</span></a></p>
   <div class="sphx-glr-thumbnail-title">Choosing k: KDB with increasing dependence</div>
 </div></div></section>
-<section id="discriminatively-weighted-models">
-<h2>Discriminatively weighted models<a class="headerlink" href="#discriminatively-weighted-models" title="Link to this heading">#</a></h2>
+<section id="weighted-models">
+<h2>Weighted models<a class="headerlink" href="#weighted-models" title="Link to this heading">#</a></h2>
 <p>Generative models with weights learned discriminatively, on the components
 of an ensemble or on the factors of a single network (WeightedTAN and
 WeightedKDB): the granularity of the weights, how to read them and their
-effect on calibration.</p>
+effect on calibration. The last example compares the published rules that
+weight the components of AnDE without that fit.</p>
 <div class="sphx-glr-thumbnails"><div class="sphx-glr-thumbcontainer" tooltip="skbn.WeightedAnDE learns discriminative weights on top of AnDE. weight_scope decides what a weight multiplies:"><img alt="" src="../_images/sphx_glr_12_plot_weight_scope_thumb.png" />
 <p><a class="reference internal" href="hybrid/12_plot_weight_scope.html"><span class="doc">Component or factor weights: data efficiency and cost</span></a></p>
   <div class="sphx-glr-thumbnail-title">Component or factor weights: data efficiency and cost</div>
@@ -565,6 +570,9 @@ effect on calibration.</p>
 </div><div class="sphx-glr-thumbcontainer" tooltip="skbn.WeightedTAN and skbn.WeightedKDB keep the structure and the probabilities of skbn.TAN and skbn.KDB, and put an exponent weight on every factor of the joint: the class prior and the conditional of each attribute. The weights maximise the conditional log-likelihood of the training set, starting at, and penalized towards (``l2_reg``), the generative model w = 1. What does that buy?"><img alt="" src="../_images/sphx_glr_22_plot_weighted_networks_thumb.png" />
 <p><a class="reference internal" href="hybrid/22_plot_weighted_networks.html"><span class="doc">Weighted TAN and KDB on duplicated attributes</span></a></p>
   <div class="sphx-glr-thumbnail-title">Weighted TAN and KDB on duplicated attributes</div>
+</div><div class="sphx-glr-thumbcontainer" tooltip="skbn.AnDE gives the same weight to every component. Several models of the literature weight them with a rule on the training data instead, and skbn.RuleWeightedAnDE has them as combinations of two parameters, rule and average:"><img alt="" src="../_images/sphx_glr_25_plot_weight_rules_thumb.png" />
+<p><a class="reference internal" href="hybrid/25_plot_weight_rules.html"><span class="doc">Published ways of weighting the components</span></a></p>
+  <div class="sphx-glr-thumbnail-title">Published ways of weighting the components</div>
 </div></div></section>
 <section id="discretization">
 <h2>Discretization<a class="headerlink" href="#discretization" title="Link to this heading">#</a></h2>
@@ -653,7 +661,7 @@ what to expect on a table of continuous measurements.</p>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#averaged-n-join-estimators">Averaged n-join estimators</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#tree-augmented-naive-bayes">Tree Augmented Naive Bayes</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#k-dependence-bayesian-classifier">K-Dependence Bayesian Classifier</a></li>
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#discriminatively-weighted-models">Discriminatively weighted models</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#weighted-models">Weighted models</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#discretization">Discretization</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#working-with-scikit-learn">Working with scikit-learn</a></li>
 </ul>

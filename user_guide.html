@@ -8,7 +8,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>User guide : contents &#8212; scikit-bayes 1.6.0.post1.dev1 documentation</title>
+    <title>User guide : contents &#8212; scikit-bayes 1.6.0.post1.dev3 documentation</title>
   
   
   
@@ -45,7 +45,7 @@
   <link rel="preload" as="script" href="_static/scripts/bootstrap.js?digest=8878045cc6db502f8baf" />
 <link rel="preload" as="script" href="_static/scripts/pydata-sphinx-theme.js?digest=8878045cc6db502f8baf" />
 
-    <script src="_static/documentation_options.js?v=9e15c3a9"></script>
+    <script src="_static/documentation_options.js?v=0d95cdda"></script>
     <script src="_static/doctools.js?v=fd6eb6e6"></script>
     <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="_static/design-tabs.js?v=f930bc37"></script>
@@ -123,8 +123,8 @@
       
     
     
-    <img src="_static/logo.png" class="logo__image only-light" alt="scikit-bayes 1.6.0.post1.dev1 documentation - Home"/>
-    <img src="_static/logo.png" class="logo__image only-dark pst-js-only" alt="scikit-bayes 1.6.0.post1.dev1 documentation - Home"/>
+    <img src="_static/logo.png" class="logo__image only-light" alt="scikit-bayes 1.6.0.post1.dev3 documentation - Home"/>
+    <img src="_static/logo.png" class="logo__image only-dark pst-js-only" alt="scikit-bayes 1.6.0.post1.dev3 documentation - Home"/>
   
   
 </a></div>
@@ -492,29 +492,29 @@ estimated, and how to choose its parameters.</p>
 <li><p><a class="reference internal" href="#where-naive-bayes-fails" id="id46">Where Naive Bayes fails</a></p></li>
 <li><p><a class="reference internal" href="#super-parents" id="id47">Super-parents</a></p></li>
 <li><p><a class="reference internal" href="#ande" id="id48">AnDE</a></p></li>
-<li><p><a class="reference internal" href="#weightedande" id="id49">WeightedAnDE</a></p></li>
-<li><p><a class="reference internal" href="#ruleweightedande" id="id50">RuleWeightedAnDE</a></p></li>
-<li><p><a class="reference internal" href="#anje-and-alr" id="id51">AnJE and ALR</a></p></li>
-<li><p><a class="reference internal" href="#gaussian-children" id="id52">Gaussian children</a></p></li>
+<li><p><a class="reference internal" href="#units-of-continuous-attributes" id="id49">Units of continuous attributes</a></p></li>
+<li><p><a class="reference internal" href="#weightedande" id="id50">WeightedAnDE</a></p></li>
+<li><p><a class="reference internal" href="#ruleweightedande" id="id51">RuleWeightedAnDE</a></p></li>
+<li><p><a class="reference internal" href="#anje-and-alr" id="id52">AnJE and ALR</a></p></li>
+<li><p><a class="reference internal" href="#gaussian-children" id="id53">Gaussian children</a></p></li>
 </ul>
 </li>
-<li><p><a class="reference internal" href="#tan-tree-augmented-naive-bayes" id="id53">TAN: Tree Augmented Naive Bayes</a></p>
+<li><p><a class="reference internal" href="#tan-tree-augmented-naive-bayes" id="id54">TAN: Tree Augmented Naive Bayes</a></p>
 <ul>
-<li><p><a class="reference internal" href="#learning-the-tree" id="id54">Learning the tree</a></p></li>
-<li><p><a class="reference internal" href="#mixed-data" id="id55">Mixed data</a></p></li>
+<li><p><a class="reference internal" href="#learning-the-tree" id="id55">Learning the tree</a></p></li>
+<li><p><a class="reference internal" href="#mixed-data" id="id56">Mixed data</a></p></li>
 </ul>
 </li>
-<li><p><a class="reference internal" href="#kdb-k-dependence-bayesian-classifier" id="id56">KDB: K-dependence Bayesian classifier</a></p>
+<li><p><a class="reference internal" href="#kdb-k-dependence-bayesian-classifier" id="id57">KDB: K-dependence Bayesian classifier</a></p>
 <ul>
-<li><p><a class="reference internal" href="#learning-the-structure" id="id57">Learning the structure</a></p></li>
-<li><p><a class="reference internal" href="#choosing-k" id="id58">Choosing k</a></p></li>
+<li><p><a class="reference internal" href="#learning-the-structure" id="id58">Learning the structure</a></p></li>
+<li><p><a class="reference internal" href="#choosing-k" id="id59">Choosing k</a></p></li>
 </ul>
 </li>
-<li><p><a class="reference internal" href="#weighted-tan-and-kdb" id="id59">Weighted TAN and KDB</a></p></li>
-<li><p><a class="reference internal" href="#supervised-discretization" id="id60">Supervised discretization</a></p>
+<li><p><a class="reference internal" href="#weighted-tan-and-kdb" id="id60">Weighted TAN and KDB</a></p></li>
+<li><p><a class="reference internal" href="#supervised-discretization" id="id61">Supervised discretization</a></p>
 <ul>
-<li><p><a class="reference internal" href="#discretized-children" id="id61">Discretized children</a></p></li>
-<li><p><a class="reference internal" href="#units-of-continuous-attributes" id="id62">Units of continuous attributes</a></p></li>
+<li><p><a class="reference internal" href="#discretized-children" id="id62">Discretized children</a></p></li>
 </ul>
 </li>
 <li><p><a class="reference internal" href="#choosing-a-model" id="id63">Choosing a model</a></p></li>
@@ -763,8 +763,35 @@ Zaidi et al. <a class="footnote-reference brackets" href="#id28" id="id4" role="
 component that gives the sample a high probability counts more than the rest;
 with the posteriors, all of them count the same.</p>
 </section>
+<section id="units-of-continuous-attributes">
+<h3><a class="toc-backref" href="#id49" role="doc-backlink">Units of continuous attributes</a><a class="headerlink" href="#units-of-continuous-attributes" title="Link to this heading">#</a></h3>
+<p>A component of AnDE multiplies the probability of its super-parents by the
+conditionals of the other attributes, and with Gaussian children those of the
+continuous attributes are densities. A super-parent enters with the
+probability of its bin divided by the width of the bin. Every component is
+then a density of all the attributes, and the predictions of <code class="docutils literal notranslate"><span class="pre">AnDE</span></code> and of
+its weighted versions do not depend on the units of the data. The first and the
+last bin end at the smallest and the largest training value, and the term
+that keeps the variances away from zero is a fraction of the variance of each
+attribute.</p>
+<p>HAODE, and the versions of the package before 1.6, use the probability of the
+bin alone, which <code class="docutils literal notranslate"><span class="pre">continuous_parents=&quot;probability&quot;</span></code> still does:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">clf</span> <span class="o">=</span> <span class="n">AnDE</span><span class="p">(</span><span class="n">continuous_parents</span><span class="o">=</span><span class="s2">&quot;probability&quot;</span><span class="p">)</span>
+<span class="n">clf</span><span class="o">.</span><span class="n">fit</span><span class="p">(</span><span class="n">X</span><span class="p">,</span> <span class="n">y</span><span class="p">)</span>
+</pre></div>
+</div>
+<p>Each component is then a density of different attributes. The arithmetic mean
+adds them up, and the weight of each one depends on the units: changing one
+attribute from metres to millimetres divides by 1000 every component where it
+is a child, and leaves the one where it is the parent. Standardize the
+attributes before fitting to compare such models. The option matters only
+with Gaussian children, and in the geometric mean of <code class="docutils literal notranslate"><span class="pre">AnDE</span></code> only when the
+scales of the attributes differ by several orders of magnitude.
+<a class="reference internal" href="auto_examples/ande/24_plot_units.html#sphx-glr-auto-examples-ande-24-plot-units-py"><span class="std std-ref">Units of the continuous attributes</span></a> shows the decision
+boundary of both options with a length in metres and in millimetres.</p>
+</section>
 <section id="weightedande">
-<h3><a class="toc-backref" href="#id49" role="doc-backlink">WeightedAnDE</a><a class="headerlink" href="#weightedande" title="Link to this heading">#</a></h3>
+<h3><a class="toc-backref" href="#id50" role="doc-backlink">WeightedAnDE</a><a class="headerlink" href="#weightedande" title="Link to this heading">#</a></h3>
 <p><a class="reference internal" href="generated/skbn.WeightedAnDE.html#skbn.WeightedAnDE" title="skbn.WeightedAnDE"><code class="xref py py-class docutils literal notranslate"><span class="pre">skbn.WeightedAnDE</span></code></a> learns discriminative weights on top of AnDE by
 maximising the conditional log-likelihood with L-BFGS-B. The weights start at,
 and are regularized towards, the generative model (<code class="docutils literal notranslate"><span class="pre">w</span> <span class="pre">=</span> <span class="pre">1</span></code>). Two parameters
@@ -850,7 +877,7 @@ averaged, which is what lets each component be fitted across sites.</p>
 </div>
 </section>
 <section id="ruleweightedande">
-<h3><a class="toc-backref" href="#id50" role="doc-backlink">RuleWeightedAnDE</a><a class="headerlink" href="#ruleweightedande" title="Link to this heading">#</a></h3>
+<h3><a class="toc-backref" href="#id51" role="doc-backlink">RuleWeightedAnDE</a><a class="headerlink" href="#ruleweightedande" title="Link to this heading">#</a></h3>
 <p>Other models of the literature also give every SPnDE a weight, but take it
 from a formula on the training data or from the posterior of the weights.
 <a class="reference internal" href="generated/skbn.RuleWeightedAnDE.html#skbn.RuleWeightedAnDE" title="skbn.RuleWeightedAnDE"><code class="xref py py-class docutils literal notranslate"><span class="pre">skbn.RuleWeightedAnDE</span></code></a> has one parameter for the <code class="docutils literal notranslate"><span class="pre">rule</span></code> and another
@@ -903,7 +930,9 @@ conditional likelihood and the prior <span class="math notranslate nohighlight">
 </div>
 <p>They were proposed for <code class="docutils literal notranslate"><span class="pre">n_dependence=1</span></code> and discrete attributes. Here every
 rule takes any order, continuous attributes, missing values and
-<code class="docutils literal notranslate"><span class="pre">sample_weight</span></code>, and the estimates are smoothed as in AnDE.</p>
+<code class="docutils literal notranslate"><span class="pre">sample_weight</span></code>, and the estimates are smoothed as in AnDE. The original
+WAODE, AVWAODE-KL and COMP-AODE use a weaker smoothing, so on small samples
+their predictions can differ from these.</p>
 <p><code class="docutils literal notranslate"><span class="pre">rule=&quot;map&quot;</span></code> evaluates every training sample with the components fitted
 without it, since a component that has seen the sample is too confident
 about it. The model is not fitted again: the sample is discounted from the
@@ -917,9 +946,11 @@ super-parents and the pooled variances are those of all the samples.</p>
 <span class="n">clf</span><span class="o">.</span><span class="n">weight_table</span><span class="p">()</span>
 </pre></div>
 </div>
+<p><a class="reference internal" href="auto_examples/hybrid/25_plot_weight_rules.html#sphx-glr-auto-examples-hybrid-25-plot-weight-rules-py"><span class="std std-ref">Published ways of weighting the components</span></a> compares the five
+models and their weights.</p>
 </section>
 <section id="anje-and-alr">
-<h3><a class="toc-backref" href="#id51" role="doc-backlink">AnJE and ALR</a><a class="headerlink" href="#anje-and-alr" title="Link to this heading">#</a></h3>
+<h3><a class="toc-backref" href="#id52" role="doc-backlink">AnJE and ALR</a><a class="headerlink" href="#anje-and-alr" title="Link to this heading">#</a></h3>
 <p><a class="reference internal" href="generated/skbn.AnJE.html#skbn.AnJE" title="skbn.AnJE"><code class="xref py py-class docutils literal notranslate"><span class="pre">skbn.AnJE</span></code></a> and <a class="reference internal" href="generated/skbn.ALR.html#skbn.ALR" title="skbn.ALR"><code class="xref py py-class docutils literal notranslate"><span class="pre">skbn.ALR</span></code></a> follow Zaidi et al. <a class="footnote-reference brackets" href="#id28" id="id14" role="doc-noteref"><span class="fn-bracket">[</span>4<span class="fn-bracket">]</span></a>. Instead of
 SPnDEs they use n-joins, the joint distributions <span class="math notranslate nohighlight">\(P(x_\alpha | y)\)</span> of
 every subset <span class="math notranslate nohighlight">\(\alpha\)</span> of <code class="docutils literal notranslate"><span class="pre">n_join</span></code> attributes. AnJE pools them with
@@ -963,7 +994,7 @@ stop the optimizer earlier.</p>
 </div>
 </section>
 <section id="gaussian-children">
-<h3><a class="toc-backref" href="#id52" role="doc-backlink">Gaussian children</a><a class="headerlink" href="#gaussian-children" title="Link to this heading">#</a></h3>
+<h3><a class="toc-backref" href="#id53" role="doc-backlink">Gaussian children</a><a class="headerlink" href="#gaussian-children" title="Link to this heading">#</a></h3>
 <p>By the chain rule every (n+1)-join is a product of the factors of an SPnDE,
 <span class="math notranslate nohighlight">\(P(x_\alpha | y) = P(x_P | y)\, P(x_j | y, x_P)\)</span> for each
 <span class="math notranslate nohighlight">\(j \in \alpha\)</span> and <span class="math notranslate nohighlight">\(P = \alpha \setminus \{j\}\)</span>. Averaging these
@@ -995,7 +1026,7 @@ coincide as the smoothing vanishes, and <code class="docutils literal notranslat
 </section>
 </section>
 <section id="tan-tree-augmented-naive-bayes">
-<span id="tan"></span><h2><a class="toc-backref" href="#id53" role="doc-backlink">TAN: Tree Augmented Naive Bayes</a><a class="headerlink" href="#tan-tree-augmented-naive-bayes" title="Link to this heading">#</a></h2>
+<span id="tan"></span><h2><a class="toc-backref" href="#id54" role="doc-backlink">TAN: Tree Augmented Naive Bayes</a><a class="headerlink" href="#tan-tree-augmented-naive-bayes" title="Link to this heading">#</a></h2>
 <p><a class="reference internal" href="generated/skbn.TAN.html#skbn.TAN" title="skbn.TAN"><code class="xref py py-class docutils literal notranslate"><span class="pre">skbn.TAN</span></code></a> <a class="footnote-reference brackets" href="#id30" id="id16" role="doc-noteref"><span class="fn-bracket">[</span>6<span class="fn-bracket">]</span></a> relaxes the independence assumption in a different way
 from AnDE: instead of averaging many models, it learns a single network in
 which every attribute has the class and <strong>at most one other attribute</strong> as
@@ -1005,7 +1036,7 @@ parents.</p>
 <p>Where <span class="math notranslate nohighlight">\(r\)</span> is the root of the tree and <span class="math notranslate nohighlight">\(\pi(i)\)</span> the parent of
 attribute <span class="math notranslate nohighlight">\(i\)</span>.</p>
 <section id="learning-the-tree">
-<h3><a class="toc-backref" href="#id54" role="doc-backlink">Learning the tree</a><a class="headerlink" href="#learning-the-tree" title="Link to this heading">#</a></h3>
+<h3><a class="toc-backref" href="#id55" role="doc-backlink">Learning the tree</a><a class="headerlink" href="#learning-the-tree" title="Link to this heading">#</a></h3>
 <p>The structure is learned with the Chow-Liu procedure <a class="footnote-reference brackets" href="#id31" id="id17" role="doc-noteref"><span class="fn-bracket">[</span>7<span class="fn-bracket">]</span></a>:</p>
 <ol class="arabic simple">
 <li><p>Compute the conditional mutual information <span class="math notranslate nohighlight">\(I(A_i; A_j | C)\)</span> between
@@ -1018,12 +1049,12 @@ weights.</p></li>
 direction of the edges. The predictions do depend on it, because a continuous
 attribute is discretized as a parent and Gaussian as a child, and because of
 the smoothing. On the iris, wine and breast cancer data the cross-validated log
-loss of the worst root is 40 to 75% higher than that of the best one. The
+loss of the worst root is 40 to 95% higher than that of the best one. The
 default is the first column, so the order of the columns matters too; <code class="docutils literal notranslate"><span class="pre">root</span></code>
 can be chosen by cross-validation.</p>
 </section>
 <section id="mixed-data">
-<h3><a class="toc-backref" href="#id55" role="doc-backlink">Mixed data</a><a class="headerlink" href="#mixed-data" title="Link to this heading">#</a></h3>
+<h3><a class="toc-backref" href="#id56" role="doc-backlink">Mixed data</a><a class="headerlink" href="#mixed-data" title="Link to this heading">#</a></h3>
 <p>TAN handles mixed data as the AnDE family does. Continuous attributes are
 discretized (<code class="docutils literal notranslate"><span class="pre">n_bins</span></code>, <code class="docutils literal notranslate"><span class="pre">strategy</span></code>) to compute the mutual information and
 when they act as parents; as children they remain continuous and are modeled
@@ -1055,7 +1086,7 @@ smoothing (<code class="docutils literal notranslate"><span class="pre">alpha</s
 </section>
 </section>
 <section id="kdb-k-dependence-bayesian-classifier">
-<span id="kdb"></span><h2><a class="toc-backref" href="#id56" role="doc-backlink">KDB: K-dependence Bayesian classifier</a><a class="headerlink" href="#kdb-k-dependence-bayesian-classifier" title="Link to this heading">#</a></h2>
+<span id="kdb"></span><h2><a class="toc-backref" href="#id57" role="doc-backlink">KDB: K-dependence Bayesian classifier</a><a class="headerlink" href="#kdb-k-dependence-bayesian-classifier" title="Link to this heading">#</a></h2>
 <p><a class="reference internal" href="generated/skbn.KDB.html#skbn.KDB" title="skbn.KDB"><code class="xref py py-class docutils literal notranslate"><span class="pre">skbn.KDB</span></code></a> <a class="footnote-reference brackets" href="#id32" id="id18" role="doc-noteref"><span class="fn-bracket">[</span>8<span class="fn-bracket">]</span></a> generalizes Naive Bayes and TAN with a single
 parameter: every attribute has the class and <strong>at most k other attributes</strong>
 as parents.</p>
@@ -1065,7 +1096,7 @@ as parents.</p>
 With <code class="docutils literal notranslate"><span class="pre">k=0</span></code> the model is Naive Bayes: <a class="reference internal" href="generated/skbn.MixedNB.html#skbn.MixedNB" title="skbn.MixedNB"><code class="xref py py-class docutils literal notranslate"><span class="pre">skbn.MixedNB</span></code></a> with the same
 <code class="docutils literal notranslate"><span class="pre">var_prior_weight</span></code>, which is 1 by default in KDB and 0 in MixedNB.</p>
 <section id="learning-the-structure">
-<h3><a class="toc-backref" href="#id57" role="doc-backlink">Learning the structure</a><a class="headerlink" href="#learning-the-structure" title="Link to this heading">#</a></h3>
+<h3><a class="toc-backref" href="#id58" role="doc-backlink">Learning the structure</a><a class="headerlink" href="#learning-the-structure" title="Link to this heading">#</a></h3>
 <p>The structure is learned greedily <a class="footnote-reference brackets" href="#id32" id="id19" role="doc-noteref"><span class="fn-bracket">[</span>8<span class="fn-bracket">]</span></a>:</p>
 <ol class="arabic simple">
 <li><p>Compute the mutual information <span class="math notranslate nohighlight">\(I(A_i; C)\)</span> between every attribute
@@ -1082,7 +1113,7 @@ and every conditional <span class="math notranslate nohighlight">\(P(x_i | y, \m
 on the augmented class <span class="math notranslate nohighlight">\((y, \mathbf{x}_{\Pi(i)})\)</span>.</p>
 </section>
 <section id="choosing-k">
-<h3><a class="toc-backref" href="#id58" role="doc-backlink">Choosing k</a><a class="headerlink" href="#choosing-k" title="Link to this heading">#</a></h3>
+<h3><a class="toc-backref" href="#id59" role="doc-backlink">Choosing k</a><a class="headerlink" href="#choosing-k" title="Link to this heading">#</a></h3>
 <p>Larger values of <code class="docutils literal notranslate"><span class="pre">k</span></code> capture interactions between more attributes, but the
 number of cells of the conditional probability tables grows exponentially
 with <code class="docutils literal notranslate"><span class="pre">k</span></code>, so they need more data to be estimated. <code class="docutils literal notranslate"><span class="pre">k=1</span></code> (the default)
@@ -1114,7 +1145,7 @@ large training sets. Choose <code class="docutils literal notranslate"><span cla
 </section>
 </section>
 <section id="weighted-tan-and-kdb">
-<span id="weighted-networks"></span><h2><a class="toc-backref" href="#id59" role="doc-backlink">Weighted TAN and KDB</a><a class="headerlink" href="#weighted-tan-and-kdb" title="Link to this heading">#</a></h2>
+<span id="weighted-networks"></span><h2><a class="toc-backref" href="#id60" role="doc-backlink">Weighted TAN and KDB</a><a class="headerlink" href="#weighted-tan-and-kdb" title="Link to this heading">#</a></h2>
 <p><a class="reference internal" href="generated/skbn.WeightedTAN.html#skbn.WeightedTAN" title="skbn.WeightedTAN"><code class="xref py py-class docutils literal notranslate"><span class="pre">skbn.WeightedTAN</span></code></a> and <a class="reference internal" href="generated/skbn.WeightedKDB.html#skbn.WeightedKDB" title="skbn.WeightedKDB"><code class="xref py py-class docutils literal notranslate"><span class="pre">skbn.WeightedKDB</span></code></a> are the weighted
 conditionally Bayesian network (wCCBN) of Zaidi et al. <a class="footnote-reference brackets" href="#id27" id="id20" role="doc-noteref"><span class="fn-bracket">[</span>3<span class="fn-bracket">]</span></a> on the networks
 of TAN and KDB. The structure and the probabilities are learned as in
@@ -1173,7 +1204,7 @@ of the conditionals of a network.</p>
 </div>
 </section>
 <section id="supervised-discretization">
-<span id="discretization"></span><h2><a class="toc-backref" href="#id60" role="doc-backlink">Supervised discretization</a><a class="headerlink" href="#supervised-discretization" title="Link to this heading">#</a></h2>
+<span id="discretization"></span><h2><a class="toc-backref" href="#id61" role="doc-backlink">Supervised discretization</a><a class="headerlink" href="#supervised-discretization" title="Link to this heading">#</a></h2>
 <p>By default the models discretize their continuous attributes with
 <a class="reference external" href="https://scikit-learn.org/stable/modules/generated/sklearn.preprocessing.KBinsDiscretizer.html#sklearn.preprocessing.KBinsDiscretizer" title="(in scikit-learn v1.10)"><code class="xref py py-class docutils literal notranslate"><span class="pre">KBinsDiscretizer</span></code></a> (<code class="docutils literal notranslate"><span class="pre">n_bins</span></code>, <code class="docutils literal notranslate"><span class="pre">strategy</span></code>),
 which does not look at the class. The entropy discretization of Fayyad and
@@ -1199,7 +1230,7 @@ models, whose continuous children stay Gaussian.</p>
 </pre></div>
 </div>
 <section id="discretized-children">
-<h3><a class="toc-backref" href="#id61" role="doc-backlink">Discretized children</a><a class="headerlink" href="#discretized-children" title="Link to this heading">#</a></h3>
+<h3><a class="toc-backref" href="#id62" role="doc-backlink">Discretized children</a><a class="headerlink" href="#discretized-children" title="Link to this heading">#</a></h3>
 <p>By default a continuous attribute is discretized only where it is a parent,
 and keeps its values and a Gaussian conditional as a child, as in HAODE. The
 original AODE, TAN and KDB are defined on discrete attributes instead, and
@@ -1270,32 +1301,7 @@ cross-validation repeated twice (accuracy / log loss):</p>
 <p>On the 150 samples of iris the Gaussians win; on wine and on the 30 skewed
 measurements of the breast cancer data the intervals give a lower log loss,
 above all to TAN.</p>
-</section>
-<section id="units-of-continuous-attributes">
-<h3><a class="toc-backref" href="#id62" role="doc-backlink">Units of continuous attributes</a><a class="headerlink" href="#units-of-continuous-attributes" title="Link to this heading">#</a></h3>
-<p>A component of AnDE multiplies the probability of its super-parents by the
-conditionals of the other attributes, and with Gaussian children those of the
-continuous attributes are densities. A super-parent enters with the
-probability of its bin divided by the width of the bin. Every component is
-then a density of all the attributes, and the predictions of <code class="docutils literal notranslate"><span class="pre">AnDE</span></code> and
-<code class="docutils literal notranslate"><span class="pre">WeightedAnDE</span></code> do not depend on the units of the data. The first and the
-last bin end at the smallest and the largest training value, and the term
-that keeps the variances away from zero is a fraction of the variance of each
-attribute.</p>
-<p>HAODE, and the versions of the package before 1.6, use the probability of the
-bin alone, which <code class="docutils literal notranslate"><span class="pre">continuous_parents=&quot;probability&quot;</span></code> still does:</p>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">clf</span> <span class="o">=</span> <span class="n">AnDE</span><span class="p">(</span><span class="n">continuous_parents</span><span class="o">=</span><span class="s2">&quot;probability&quot;</span><span class="p">)</span>
-<span class="n">clf</span><span class="o">.</span><span class="n">fit</span><span class="p">(</span><span class="n">X</span><span class="p">,</span> <span class="n">y</span><span class="p">)</span>
-</pre></div>
-</div>
-<p>Each component is then a density of different attributes. The arithmetic mean
-adds them up, and the weight of each one depends on the units: changing one
-attribute from metres to millimetres divides by 1000 every component where it
-is a child, and leaves the one where it is the parent. Standardize the
-attributes before fitting to compare such models. The option matters only
-with Gaussian children, and in the geometric mean of <code class="docutils literal notranslate"><span class="pre">AnDE</span></code> only when the
-scales of the attributes differ by several orders of magnitude.</p>
-<p>The same discretization is available as a transformer,
+<p>The MDL discretization is also available as a transformer,
 <a class="reference internal" href="generated/skbn.MDLPDiscretizer.html#skbn.MDLPDiscretizer" title="skbn.MDLPDiscretizer"><code class="xref py py-class docutils literal notranslate"><span class="pre">skbn.MDLPDiscretizer</span></code></a>, together with
 <a class="reference internal" href="generated/skbn.DecisionTreeDiscretizer.html#skbn.DecisionTreeDiscretizer" title="skbn.DecisionTreeDiscretizer"><code class="xref py py-class docutils literal notranslate"><span class="pre">skbn.DecisionTreeDiscretizer</span></code></a>, which uses the thresholds of a
 decision tree fitted on each attribute, with at most <code class="docutils literal notranslate"><span class="pre">n_bins</span></code> leaves. In a
@@ -1446,9 +1452,9 @@ need little data.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">n=2</span></code> (A2DE) has <span class="math notranslate nohighlight">\(d(d-1)/2\)</span> components (1,225 with 50
 attributes) and pays off on large training sets. Components whose parents
 are constant in training share their tables, so the cost grows with the
-informative attributes. On a laptop, A2DE fits 90% of Census-Income (41
-attributes) in about 9 s and of Covertype (54 attributes, 520,000 rows) in
-about 40 s.</p></li>
+informative attributes. In one thread and with discretized
+attributes, A2DE fits 240,000 rows of Census-Income (40 attributes) in
+about 8 s and 465,000 rows of Covertype (54 attributes) in about 30 s.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">n&gt;=3</span></code> rarely pays for its cost, which grows combinatorially.</p></li>
 </ul>
 </section>
@@ -1485,9 +1491,10 @@ and overfit small datasets with a weak penalty, so for them values between
 weighted objectives and of the conditionals of TAN and KDB run in compiled
 Numba kernels. They are compiled on the first use of each model and cached
 on disk: after installing or upgrading the package, the first fit of a
-model takes longer (on a laptop, a few seconds for MixedNB, AnJE or TAN,
-and 20 to 40 s for AnDE and WeightedAnDE), and later sessions load the
-compiled code in a fraction of a second.</p></li>
+model takes longer (on a laptop, a few seconds for MixedNB and AnJE, about
+half a minute for AnDE and up to a minute for WeightedAnDE), and later
+sessions load the compiled code. <code class="docutils literal notranslate"><span class="pre">python</span> <span class="pre">-m</span> <span class="pre">skbn</span></code> compiles all of them
+at once, in parallel (see <a class="reference internal" href="install.html#check-installation"><span class="std std-ref">Checking the installation</span></a>).</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">n_jobs</span></code> sets the number of threads of those kernels (1 by default,
 <code class="docutils literal notranslate"><span class="pre">-1</span></code> for all processors). The threaded version of a kernel is compiled
 the first time it is used, so a model run with several threads for the
@@ -1698,6 +1705,7 @@ Computational Statistics &amp; Data Analysis, 71, 818-831.</p>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#where-naive-bayes-fails">Where Naive Bayes fails</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#super-parents">Super-parents</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#ande">AnDE</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#units-of-continuous-attributes">Units of continuous attributes</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#weightedande">WeightedAnDE</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#ruleweightedande">RuleWeightedAnDE</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#anje-and-alr">AnJE and ALR</a></li>
@@ -1717,7 +1725,6 @@ Computational Statistics &amp; Data Analysis, 71, 818-831.</p>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#weighted-tan-and-kdb">Weighted TAN and KDB</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#supervised-discretization">Supervised discretization</a><ul class="nav section-nav flex-column">
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#discretized-children">Discretized children</a></li>
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#units-of-continuous-attributes">Units of continuous attributes</a></li>
 </ul>
 </li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#choosing-a-model">Choosing a model</a></li>

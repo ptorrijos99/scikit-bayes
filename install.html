@@ -8,7 +8,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Installation &#8212; scikit-bayes 1.6.0.post1.dev1 documentation</title>
+    <title>Installation &#8212; scikit-bayes 1.6.0.post1.dev3 documentation</title>
   
   
   
@@ -45,7 +45,7 @@
   <link rel="preload" as="script" href="_static/scripts/bootstrap.js?digest=8878045cc6db502f8baf" />
 <link rel="preload" as="script" href="_static/scripts/pydata-sphinx-theme.js?digest=8878045cc6db502f8baf" />
 
-    <script src="_static/documentation_options.js?v=9e15c3a9"></script>
+    <script src="_static/documentation_options.js?v=0d95cdda"></script>
     <script src="_static/doctools.js?v=fd6eb6e6"></script>
     <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="_static/design-tabs.js?v=f930bc37"></script>
@@ -122,8 +122,8 @@
       
     
     
-    <img src="_static/logo.png" class="logo__image only-light" alt="scikit-bayes 1.6.0.post1.dev1 documentation - Home"/>
-    <img src="_static/logo.png" class="logo__image only-dark pst-js-only" alt="scikit-bayes 1.6.0.post1.dev1 documentation - Home"/>
+    <img src="_static/logo.png" class="logo__image only-light" alt="scikit-bayes 1.6.0.post1.dev3 documentation - Home"/>
+    <img src="_static/logo.png" class="logo__image only-dark pst-js-only" alt="scikit-bayes 1.6.0.post1.dev3 documentation - Home"/>
   
   
 </a></div>
@@ -508,20 +508,21 @@ and the documentation, are managed with <a class="reference external" href="http
 each model is used, so the first fit of a model after installing or upgrading
 the package takes longer. The compiled code is cached on disk by Numba, and
 later sessions load it instead of compiling again (see
-<a class="reference internal" href="user_guide.html#computational-considerations"><span class="std std-ref">Computational considerations</span></a>). On a laptop the first fit takes from a
-few seconds (<a class="reference internal" href="generated/skbn.MixedNB.html#skbn.MixedNB" title="skbn.MixedNB"><code class="xref py py-class docutils literal notranslate"><span class="pre">skbn.MixedNB</span></code></a>) to between 20 and 40
-(<a class="reference internal" href="generated/skbn.AnDE.html#skbn.AnDE" title="skbn.AnDE"><code class="xref py py-class docutils literal notranslate"><span class="pre">skbn.AnDE</span></code></a>).</p>
+<a class="reference internal" href="user_guide.html#computational-considerations"><span class="std std-ref">Computational considerations</span></a>). On a laptop the first fit and
+prediction take from a few seconds (<a class="reference internal" href="generated/skbn.AnJE.html#skbn.AnJE" title="skbn.AnJE"><code class="xref py py-class docutils literal notranslate"><span class="pre">skbn.AnJE</span></code></a>) to about half a
+minute (<a class="reference internal" href="generated/skbn.AnDE.html#skbn.AnDE" title="skbn.AnDE"><code class="xref py py-class docutils literal notranslate"><span class="pre">skbn.AnDE</span></code></a>).</p>
 </section>
 <section id="checking-the-installation">
-<h2>Checking the installation<a class="headerlink" href="#checking-the-installation" title="Link to this heading">#</a></h2>
+<span id="check-installation"></span><h2>Checking the installation<a class="headerlink" href="#checking-the-installation" title="Link to this heading">#</a></h2>
 <div class="highlight-default notranslate"><div class="highlight"><pre><span class="prompt1">python<span class="w"> </span>-m<span class="w"> </span>skbn</span>
 </pre></div></div><p>prints the versions of the package and of its dependencies, fits and
-evaluates every model once on the iris data, which compiles and caches all
-the kernels (about half a minute the first time, a couple of seconds
-afterwards), and verifies the results: probabilities that are finite and sum
+evaluates every model once on the iris data, which compiles and caches their
+kernels, and verifies the results: probabilities that are finite and sum
 to one, the equality of <a class="reference internal" href="generated/skbn.MixedNB.html#skbn.MixedNB" title="skbn.MixedNB"><code class="xref py py-class docutils literal notranslate"><span class="pre">skbn.MixedNB</span></code></a> with scikit-learn’s
 <code class="docutils literal notranslate"><span class="pre">GaussianNB</span></code> and the cut-points of <a class="reference internal" href="generated/skbn.MDLPDiscretizer.html#skbn.MDLPDiscretizer" title="skbn.MDLPDiscretizer"><code class="xref py py-class docutils literal notranslate"><span class="pre">skbn.MDLPDiscretizer</span></code></a>. With
-<code class="docutils literal notranslate"><span class="pre">--n-jobs</span> <span class="pre">4</span></code> it compiles the threaded versions of the kernels. From Python,
+<code class="docutils literal notranslate"><span class="pre">--n-jobs</span> <span class="pre">4</span></code> it compiles the threaded versions of the kernels. It compiles
+in up to five processes, which takes one or two minutes the first time on
+a laptop; afterwards the whole check takes a few seconds. From Python,
 <a class="reference internal" href="generated/skbn.check_installation.html#skbn.check_installation" title="skbn.check_installation"><code class="xref py py-func docutils literal notranslate"><span class="pre">skbn.check_installation()</span></code></a> does the same and
 <a class="reference internal" href="generated/skbn.show_versions.html#skbn.show_versions" title="skbn.show_versions"><code class="xref py py-func docutils literal notranslate"><span class="pre">skbn.show_versions()</span></code></a> prints the versions alone, to paste in a bug
 report.</p>

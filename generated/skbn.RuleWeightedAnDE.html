@@ -8,7 +8,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>RuleWeightedAnDE &#8212; scikit-bayes 1.6.0.post1.dev1 documentation</title>
+    <title>RuleWeightedAnDE &#8212; scikit-bayes 1.6.0.post1.dev3 documentation</title>
   
   
   
@@ -45,7 +45,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=8878045cc6db502f8baf" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=8878045cc6db502f8baf" />
 
-    <script src="../_static/documentation_options.js?v=9e15c3a9"></script>
+    <script src="../_static/documentation_options.js?v=0d95cdda"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/design-tabs.js?v=f930bc37"></script>
@@ -123,8 +123,8 @@
       
     
     
-    <img src="../_static/logo.png" class="logo__image only-light" alt="scikit-bayes 1.6.0.post1.dev1 documentation - Home"/>
-    <img src="../_static/logo.png" class="logo__image only-dark pst-js-only" alt="scikit-bayes 1.6.0.post1.dev1 documentation - Home"/>
+    <img src="../_static/logo.png" class="logo__image only-light" alt="scikit-bayes 1.6.0.post1.dev3 documentation - Home"/>
+    <img src="../_static/logo.png" class="logo__image only-dark pst-js-only" alt="scikit-bayes 1.6.0.post1.dev3 documentation - Home"/>
   
   
 </a></div>
@@ -552,8 +552,10 @@ attributes, are these:</p>
 </table>
 </div>
 <p>MAPLMG and MAPLMD come from <a class="reference internal" href="#rff237db28b34-1" id="id1">[1]</a>, WAODE from <a class="reference internal" href="#rff237db28b34-2" id="id2">[2]</a>, AVWAODE-KL from <a class="reference internal" href="#rff237db28b34-3" id="id3">[3]</a> and
-COMP-AODE from <a class="reference internal" href="#rff237db28b34-4" id="id4">[4]</a>. The estimates are smoothed as in <a class="reference internal" href="skbn.AnDE.html#skbn.AnDE" title="skbn.AnDE"><code class="xref py py-class docutils literal notranslate"><span class="pre">AnDE</span></code></a>, which
-is not always the smoothing of the original.
+COMP-AODE from <a class="reference internal" href="#rff237db28b34-4" id="id4">[4]</a>. The estimates are smoothed as in <a class="reference internal" href="skbn.AnDE.html#skbn.AnDE" title="skbn.AnDE"><code class="xref py py-class docutils literal notranslate"><span class="pre">AnDE</span></code></a>. MAPLMG
+and MAPLMD smooth theirs in the same way with <code class="docutils literal notranslate"><span class="pre">alpha=1</span></code>. The others use a
+weaker smoothing, so on small samples the predictions can differ from those
+of the original programs.
 Every other combination of the options is also a model.</p>
 <p>The rules are</p>
 <ul class="simple">
@@ -1073,7 +1075,13 @@ name in <code class="docutils literal notranslate"><span class="pre">feature_nam
 
 </dd></dl>
 
-<div style='clear:both'></div></section>
+<section id="examples-using-skbn-ruleweightedande">
+<h2>Examples using <code class="docutils literal notranslate"><span class="pre">skbn.RuleWeightedAnDE</span></code><a class="headerlink" href="#examples-using-skbn-ruleweightedande" title="Link to this heading">#</a></h2>
+<div class="sphx-glr-thumbnails"><div class="sphx-glr-thumbcontainer" tooltip="skbn.AnDE gives the same weight to every component. Several models of the literature weight them with a rule on the training data instead, and skbn.RuleWeightedAnDE has them as combinations of two parameters, rule and average:"><img alt="" src="../_images/sphx_glr_25_plot_weight_rules_thumb.png" />
+<p><a class="reference internal" href="../auto_examples/hybrid/25_plot_weight_rules.html"><span class="doc">Published ways of weighting the components</span></a></p>
+  <div class="sphx-glr-thumbnail-title">Published ways of weighting the components</div>
+</div></div><div style='clear:both'></div></section>
+</section>
 
 
                 </article>
@@ -1139,6 +1147,7 @@ name in <code class="docutils literal notranslate"><span class="pre">feature_nam
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#skbn.RuleWeightedAnDE.weight_table"><code class="docutils literal notranslate"><span class="pre">RuleWeightedAnDE.weight_table()</span></code></a></li>
 </ul>
 </li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#examples-using-skbn-ruleweightedande">Examples using <code class="docutils literal notranslate"><span class="pre">skbn.RuleWeightedAnDE</span></code></a></li>
 </ul>
   </nav></div>
 

@@ -8,7 +8,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Discriminatively weighted models &#8212; scikit-bayes 1.6.0.post1.dev1 documentation</title>
+    <title>Weighted models &#8212; scikit-bayes 1.6.0.post1.dev3 documentation</title>
   
   
   
@@ -45,7 +45,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=8878045cc6db502f8baf" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=8878045cc6db502f8baf" />
 
-    <script src="../../_static/documentation_options.js?v=9e15c3a9"></script>
+    <script src="../../_static/documentation_options.js?v=0d95cdda"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/design-tabs.js?v=f930bc37"></script>
@@ -122,8 +122,8 @@
       
     
     
-    <img src="../../_static/logo.png" class="logo__image only-light" alt="scikit-bayes 1.6.0.post1.dev1 documentation - Home"/>
-    <img src="../../_static/logo.png" class="logo__image only-dark pst-js-only" alt="scikit-bayes 1.6.0.post1.dev1 documentation - Home"/>
+    <img src="../../_static/logo.png" class="logo__image only-light" alt="scikit-bayes 1.6.0.post1.dev3 documentation - Home"/>
+    <img src="../../_static/logo.png" class="logo__image only-dark pst-js-only" alt="scikit-bayes 1.6.0.post1.dev3 documentation - Home"/>
   
   
 </a></div>
@@ -435,6 +435,7 @@
 <li class="toctree-l2"><a class="reference internal" href="../ande/09_plot_arithmetic_vs_geometric_mean.html">Arithmetic or geometric mean with a failing sensor</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../ande/10_plot_unseen_states.html">Rare and unseen parent values</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../ande/11_plot_order_cost.html">Cost of the order of dependence</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../ande/24_plot_units.html">Units of the continuous attributes</a></li>
 </ul>
 </details></li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../anje/index.html">Averaged n-join estimators</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
@@ -450,11 +451,12 @@
 <li class="toctree-l2"><a class="reference internal" href="../kdb/18_plot_kdb_k_dependence.html">Choosing k: KDB with increasing dependence</a></li>
 </ul>
 </details></li>
-<li class="toctree-l1 current active has-children"><a class="current reference internal" href="#">Discriminatively weighted models</a><details open="open"><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
+<li class="toctree-l1 current active has-children"><a class="current reference internal" href="#">Weighted models</a><details open="open"><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
 <li class="toctree-l2"><a class="reference internal" href="12_plot_weight_scope.html">Component or factor weights: data efficiency and cost</a></li>
 <li class="toctree-l2"><a class="reference internal" href="13_plot_compare_ande_interpretability.html">Component weights as a selection of super-parents</a></li>
 <li class="toctree-l2"><a class="reference internal" href="14_plot_calibration.html">Calibration of generative and weighted models</a></li>
 <li class="toctree-l2"><a class="reference internal" href="22_plot_weighted_networks.html">Weighted TAN and KDB on duplicated attributes</a></li>
+<li class="toctree-l2"><a class="reference internal" href="25_plot_weight_rules.html">Published ways of weighting the components</a></li>
 </ul>
 </details></li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../discretization/index.html">Discretization</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
@@ -510,7 +512,7 @@
     
     <li class="breadcrumb-item"><a href="../index.html" class="nav-link">Example Gallery</a></li>
     
-    <li class="breadcrumb-item active" aria-current="page"><span class="ellipsis">Discriminatively weighted models</span></li>
+    <li class="breadcrumb-item active" aria-current="page"><span class="ellipsis">Weighted models</span></li>
   </ul>
 </nav>
 </div>
@@ -527,12 +529,13 @@
 <div id="searchbox"></div>
                 <article class="bd-article">
                   
-  <section id="discriminatively-weighted-models">
-<span id="hybrid-examples"></span><span id="sphx-glr-auto-examples-hybrid"></span><h1>Discriminatively weighted models<a class="headerlink" href="#discriminatively-weighted-models" title="Link to this heading">#</a></h1>
+  <section id="weighted-models">
+<span id="hybrid-examples"></span><span id="sphx-glr-auto-examples-hybrid"></span><h1>Weighted models<a class="headerlink" href="#weighted-models" title="Link to this heading">#</a></h1>
 <p>Generative models with weights learned discriminatively, on the components
 of an ensemble or on the factors of a single network (WeightedTAN and
 WeightedKDB): the granularity of the weights, how to read them and their
-effect on calibration.</p>
+effect on calibration. The last example compares the published rules that
+weight the components of AnDE without that fit.</p>
 <div class="sphx-glr-thumbnails"><div class="sphx-glr-thumbcontainer" tooltip="skbn.WeightedAnDE learns discriminative weights on top of AnDE. weight_scope decides what a weight multiplies:"><img alt="" src="../../_images/sphx_glr_12_plot_weight_scope_thumb.png" />
 <p><a class="reference internal" href="12_plot_weight_scope.html"><span class="doc">Component or factor weights: data efficiency and cost</span></a></p>
   <div class="sphx-glr-thumbnail-title">Component or factor weights: data efficiency and cost</div>
@@ -545,6 +548,9 @@ effect on calibration.</p>
 </div><div class="sphx-glr-thumbcontainer" tooltip="skbn.WeightedTAN and skbn.WeightedKDB keep the structure and the probabilities of skbn.TAN and skbn.KDB, and put an exponent weight on every factor of the joint: the class prior and the conditional of each attribute. The weights maximise the conditional log-likelihood of the training set, starting at, and penalized towards (``l2_reg``), the generative model w = 1. What does that buy?"><img alt="" src="../../_images/sphx_glr_22_plot_weighted_networks_thumb.png" />
 <p><a class="reference internal" href="22_plot_weighted_networks.html"><span class="doc">Weighted TAN and KDB on duplicated attributes</span></a></p>
   <div class="sphx-glr-thumbnail-title">Weighted TAN and KDB on duplicated attributes</div>
+</div><div class="sphx-glr-thumbcontainer" tooltip="skbn.AnDE gives the same weight to every component. Several models of the literature weight them with a rule on the training data instead, and skbn.RuleWeightedAnDE has them as combinations of two parameters, rule and average:"><img alt="" src="../../_images/sphx_glr_25_plot_weight_rules_thumb.png" />
+<p><a class="reference internal" href="25_plot_weight_rules.html"><span class="doc">Published ways of weighting the components</span></a></p>
+  <div class="sphx-glr-thumbnail-title">Published ways of weighting the components</div>
 </div></div><div class="toctree-wrapper compound">
 </div>
 </section>

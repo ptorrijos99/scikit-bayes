@@ -6,7 +6,7 @@
 
 Computation times
 =================
-**00:08.239** total execution time for 6 files **from auto_examples/ande**:
+**00:10.784** total execution time for 7 files **from auto_examples/ande**:
 
 .. container::
 
@@ -33,20 +33,23 @@ Computation times
      - Time
      - Mem (MB)
    * - :ref:`sphx_glr_auto_examples_ande_05_plot_aode_mixed_demo.py` (``05_plot_aode_mixed_demo.py``)
-     - 00:05.578
+     - 00:06.971
      - 0.0
    * - :ref:`sphx_glr_auto_examples_ande_11_plot_order_cost.py` (``11_plot_order_cost.py``)
-     - 00:01.422
+     - 00:01.773
      - 0.0
    * - :ref:`sphx_glr_auto_examples_ande_07_plot_a2de_xor_slice.py` (``07_plot_a2de_xor_slice.py``)
-     - 00:00.652
+     - 00:00.866
      - 0.0
    * - :ref:`sphx_glr_auto_examples_ande_09_plot_arithmetic_vs_geometric_mean.py` (``09_plot_arithmetic_vs_geometric_mean.py``)
-     - 00:00.293
+     - 00:00.407
+     - 0.0
+   * - :ref:`sphx_glr_auto_examples_ande_24_plot_units.py` (``24_plot_units.py``)
+     - 00:00.351
      - 0.0
    * - :ref:`sphx_glr_auto_examples_ande_06_plot_aode_xor.py` (``06_plot_aode_xor.py``)
-     - 00:00.175
+     - 00:00.248
      - 0.0
    * - :ref:`sphx_glr_auto_examples_ande_10_plot_unseen_states.py` (``10_plot_unseen_states.py``)
-     - 00:00.119
+     - 00:00.168
      - 0.0

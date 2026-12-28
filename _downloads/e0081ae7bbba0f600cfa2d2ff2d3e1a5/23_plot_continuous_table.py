@@ -195,13 +195,14 @@ plt.show()
 # area of a nucleus), naive Bayes counts that evidence several times, and
 # its probabilities are close to 0 or 1, as on the three rows shown above,
 # so that each of its errors costs much. The models that relax the
-# independence assumption do better, AODE (0.47), KDB (0.29) and TAN
-# (0.27), and their weighted versions better still, WeightedAnDE (0.25) and
-# WeightedTAN (0.21). The Gaussian conditionals are part of the problem:
-# these measurements are skewed, and AODE on MDL intervals has the best
-# accuracy (0.960) and the best log loss (0.195) of the library, less than
-# half that of AODE with Gaussian children. :class:`~skbn.ALR` is the
-# worst, at 1.94, with
+# independence assumption do better: KDB (0.29), TAN (0.27) and, above all,
+# AODE (0.19). The weights help TAN (0.21 for WeightedTAN) and leave AODE as
+# it was (0.19 for WeightedAnDE): its weights multiply whole components, and
+# cannot discount a measurement that every component repeats. AODE on MDL
+# intervals has the same log loss as with Gaussian children (0.195 against
+# 0.192), and the best accuracy of the library by a margin much smaller than
+# the deviations (0.960 against 0.958). :class:`~skbn.ALR` is the worst, at
+# 1.94, with
 # defaults that reproduce the protocol of its paper: no penalty on the
 # weights of its 465 pairs of attributes, here fitted on about 340 rows (the
 # :ref:`user guide <choosing_a_model>` discusses its parameters). Two

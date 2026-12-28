@@ -8,7 +8,8 @@ Generative AnDE Models
 ----------------------
 
 Averaged n-Dependence Estimators: what they solve that Naive Bayes cannot,
-how their components are combined, and what the order of dependence costs.
+how their components are combined, what the order of dependence costs and
+why the units of the data do not matter.
 
 
 
@@ -120,6 +121,23 @@ how their components are combined, and what the order of dependence costs.
     </div>
 
 
+.. raw:: html
+
+    <div class="sphx-glr-thumbcontainer" tooltip="Writing a length in metres or in millimetres says nothing about the class, so it should not change a prediction. In an ensemble of SPnDEs it can.">
+
+.. only:: html
+
+  .. image:: /auto_examples/ande/images/thumb/sphx_glr_24_plot_units_thumb.png
+    :alt:
+
+  :doc:`/auto_examples/ande/24_plot_units`
+
+.. raw:: html
+
+      <div class="sphx-glr-thumbnail-title">Units of the continuous attributes</div>
+    </div>
+
+
 .. thumbnail-parent-div-close
 
 .. raw:: html
@@ -136,4 +154,5 @@ how their components are combined, and what the order of dependence costs.
    /auto_examples/ande/09_plot_arithmetic_vs_geometric_mean
    /auto_examples/ande/10_plot_unseen_states
    /auto_examples/ande/11_plot_order_cost
+   /auto_examples/ande/24_plot_units
 

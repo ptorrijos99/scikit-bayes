@@ -434,7 +434,7 @@ The figure gives the mean and the standard deviation over the five folds.
 
 
 
-.. GENERATED FROM PYTHON SOURCE LINES 189-222
+.. GENERATED FROM PYTHON SOURCE LINES 189-223
 
 On accuracy the models are hard to tell apart: all lie between 0.93 and
 0.96 except :class:`~sklearn.linear_model.LogisticRegression`, at 0.984,
@@ -445,13 +445,14 @@ many measurements repeat each other (the radius, the perimeter and the
 area of a nucleus), naive Bayes counts that evidence several times, and
 its probabilities are close to 0 or 1, as on the three rows shown above,
 so that each of its errors costs much. The models that relax the
-independence assumption do better, AODE (0.47), KDB (0.29) and TAN
-(0.27), and their weighted versions better still, WeightedAnDE (0.25) and
-WeightedTAN (0.21). The Gaussian conditionals are part of the problem:
-these measurements are skewed, and AODE on MDL intervals has the best
-accuracy (0.960) and the best log loss (0.195) of the library, less than
-half that of AODE with Gaussian children. :class:`~skbn.ALR` is the
-worst, at 1.94, with
+independence assumption do better: KDB (0.29), TAN (0.27) and, above all,
+AODE (0.19). The weights help TAN (0.21 for WeightedTAN) and leave AODE as
+it was (0.19 for WeightedAnDE): its weights multiply whole components, and
+cannot discount a measurement that every component repeats. AODE on MDL
+intervals has the same log loss as with Gaussian children (0.195 against
+0.192), and the best accuracy of the library by a margin much smaller than
+the deviations (0.960 against 0.958). :class:`~skbn.ALR` is the worst, at
+1.94, with
 defaults that reproduce the protocol of its paper: no penalty on the
 weights of its 465 pairs of attributes, here fitted on about 340 rows (the
 :ref:`user guide <choosing_a_model>` discusses its parameters). Two
@@ -470,7 +471,7 @@ supervised ``"mdlp"``), how finely the weights are tied (``weight_level``)
 and the penalty that keeps them close to the generative model
 (``l2_reg``), by log loss on the same folds.
 
-.. GENERATED FROM PYTHON SOURCE LINES 222-238
+.. GENERATED FROM PYTHON SOURCE LINES 223-239
 
 .. code-block:: Python
 
@@ -509,7 +510,7 @@ and the penalty that keeps them close to the generative model
 
 
 
-.. GENERATED FROM PYTHON SOURCE LINES 239-259
+.. GENERATED FROM PYTHON SOURCE LINES 240-260
 
 The supervised discretization helps most: the four best combinations use
 ``"mdlp"``, and the best one lowers the log loss of WeightedTAN from
@@ -532,7 +533,7 @@ continuous attribute has one weight. The table gives the continuous
 attributes with the lowest and the highest weights, with their parents in
 the tree (``parents_``).
 
-.. GENERATED FROM PYTHON SOURCE LINES 259-269
+.. GENERATED FROM PYTHON SOURCE LINES 260-270
 
 .. code-block:: Python
 
@@ -629,7 +630,7 @@ the tree (``parents_``).
     <br />
     <br />
 
-.. GENERATED FROM PYTHON SOURCE LINES 270-283
+.. GENERATED FROM PYTHON SOURCE LINES 271-284
 
 The lowest weights go mostly to attributes that their parent nearly
 determines, such as the perimeter and the area given the radius. The
@@ -645,7 +646,7 @@ Final evaluation
 The test rows are used once, for four of the models, all fitted on the
 whole training set.
 
-.. GENERATED FROM PYTHON SOURCE LINES 283-304
+.. GENERATED FROM PYTHON SOURCE LINES 284-305
 
 .. code-block:: Python
 
@@ -686,7 +687,7 @@ whole training set.
 
 
 
-.. GENERATED FROM PYTHON SOURCE LINES 305-324
+.. GENERATED FROM PYTHON SOURCE LINES 306-325
 
 The tuned WeightedTAN does not keep its lead on these 143 tumours: it
 makes 8 errors where TAN makes 6, and its log loss, 0.205, is above the
@@ -708,7 +709,7 @@ better choice. The
 :ref:`tutorial <sphx_glr_auto_examples_tutorial_00_plot_tutorial.py>` shows
 the opposite case, a table of labels whose attributes act together.
 
-.. GENERATED FROM PYTHON SOURCE LINES 324-345
+.. GENERATED FROM PYTHON SOURCE LINES 325-346
 
 .. code-block:: Python
 
@@ -748,7 +749,7 @@ the opposite case, a table of labels whose attributes act together.
 
 .. rst-class:: sphx-glr-timing
 
-   **Total running time of the script:** (0 minutes 7.848 seconds)
+   **Total running time of the script:** (0 minutes 4.254 seconds)
 
 
 .. _sphx_glr_download_auto_examples_integration_23_plot_continuous_table.py:

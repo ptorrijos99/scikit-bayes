@@ -8,7 +8,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Component or factor weights: data efficiency and cost &#8212; scikit-bayes 1.6.0.post1.dev1 documentation</title>
+    <title>Component or factor weights: data efficiency and cost &#8212; scikit-bayes 1.6.0.post1.dev3 documentation</title>
   
   
   
@@ -45,7 +45,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=8878045cc6db502f8baf" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=8878045cc6db502f8baf" />
 
-    <script src="../../_static/documentation_options.js?v=9e15c3a9"></script>
+    <script src="../../_static/documentation_options.js?v=0d95cdda"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/design-tabs.js?v=f930bc37"></script>
@@ -53,7 +53,7 @@
     <link rel="index" title="Index" href="../../genindex.html" />
     <link rel="search" title="Search" href="../../search.html" />
     <link rel="next" title="Component weights as a selection of super-parents" href="13_plot_compare_ande_interpretability.html" />
-    <link rel="prev" title="Discriminatively weighted models" href="index.html" />
+    <link rel="prev" title="Weighted models" href="index.html" />
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="docsearch:language" content="en"/>
   <meta name="docsearch:version" content="1.6.0" />
@@ -122,8 +122,8 @@
       
     
     
-    <img src="../../_static/logo.png" class="logo__image only-light" alt="scikit-bayes 1.6.0.post1.dev1 documentation - Home"/>
-    <img src="../../_static/logo.png" class="logo__image only-dark pst-js-only" alt="scikit-bayes 1.6.0.post1.dev1 documentation - Home"/>
+    <img src="../../_static/logo.png" class="logo__image only-light" alt="scikit-bayes 1.6.0.post1.dev3 documentation - Home"/>
+    <img src="../../_static/logo.png" class="logo__image only-dark pst-js-only" alt="scikit-bayes 1.6.0.post1.dev3 documentation - Home"/>
   
   
 </a></div>
@@ -435,6 +435,7 @@
 <li class="toctree-l2"><a class="reference internal" href="../ande/09_plot_arithmetic_vs_geometric_mean.html">Arithmetic or geometric mean with a failing sensor</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../ande/10_plot_unseen_states.html">Rare and unseen parent values</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../ande/11_plot_order_cost.html">Cost of the order of dependence</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../ande/24_plot_units.html">Units of the continuous attributes</a></li>
 </ul>
 </details></li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../anje/index.html">Averaged n-join estimators</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
@@ -450,11 +451,12 @@
 <li class="toctree-l2"><a class="reference internal" href="../kdb/18_plot_kdb_k_dependence.html">Choosing k: KDB with increasing dependence</a></li>
 </ul>
 </details></li>
-<li class="toctree-l1 current active has-children"><a class="reference internal" href="index.html">Discriminatively weighted models</a><details open="open"><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul class="current">
+<li class="toctree-l1 current active has-children"><a class="reference internal" href="index.html">Weighted models</a><details open="open"><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul class="current">
 <li class="toctree-l2 current active"><a class="current reference internal" href="#">Component or factor weights: data efficiency and cost</a></li>
 <li class="toctree-l2"><a class="reference internal" href="13_plot_compare_ande_interpretability.html">Component weights as a selection of super-parents</a></li>
 <li class="toctree-l2"><a class="reference internal" href="14_plot_calibration.html">Calibration of generative and weighted models</a></li>
 <li class="toctree-l2"><a class="reference internal" href="22_plot_weighted_networks.html">Weighted TAN and KDB on duplicated attributes</a></li>
+<li class="toctree-l2"><a class="reference internal" href="25_plot_weight_rules.html">Published ways of weighting the components</a></li>
 </ul>
 </details></li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../discretization/index.html">Discretization</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
@@ -511,7 +513,7 @@
     <li class="breadcrumb-item"><a href="../index.html" class="nav-link">Example Gallery</a></li>
     
     
-    <li class="breadcrumb-item"><a href="index.html" class="nav-link">Discriminatively weighted models</a></li>
+    <li class="breadcrumb-item"><a href="index.html" class="nav-link">Weighted models</a></li>
     
     <li class="breadcrumb-item active" aria-current="page"><span class="ellipsis">Component or factor weights: data efficiency and cost</span></li>
   </ul>
@@ -553,16 +555,15 @@ discount an attribute that the SPODEs count several times.</p></li>
 the informative ones, and the models are trained on samples of increasing
 size.</p>
 <p>Every model keeps its default penalty, which pulls the weights towards 1,
-the generative model. With 100 samples the weights change little: the
-component weights give the log loss of AnDE (0.36) and the factor weights
-a slightly higher one (0.38 to 0.39). From 500 samples on every weighted
+the generative model. With 100 samples the weights change little, and every
+model has a log loss between 0.37 and 0.38. From 500 samples on every weighted
 model is better than AnDE, and the factor weights are the best from 2,000:
-with 10,000 samples their log loss is 0.19 to 0.20, against 0.21 to 0.23 for the
-component weights and 0.25 for AnDE, and their accuracy 0.92 against 0.90
+with 10,000 samples their log loss is 0.19 to 0.20, against 0.22 to 0.23 for
+the component weights and 0.26 for AnDE, and their accuracy 0.92 against 0.90
 for AnDE, since the component weights cannot undo the redundancy that
 every SPODE shares. The weights with more parameters take longer to train:
-about a second for the component weights of level 3 and four to five
-seconds for the other three, with 10,000 samples.</p>
+with 10,000 samples, the factor weights take several times longer than the
+component weights.</p>
 <img src="../../_images/sphx_glr_12_plot_weight_scope_001.png" srcset="../../_images/sphx_glr_12_plot_weight_scope_001.png" alt="Component and factor weights in WeightedAnDE" class = "sphx-glr-single-img"/><div class="sphx-glr-script-out highlight-none notranslate"><div class="highlight"><pre><span></span>Seed 1 done.
 Seed 2 done.
 Seed 3 done.
@@ -694,7 +695,7 @@ Factor weights, level 4      log loss [0.379 0.274 0.229 0.194]
 <a href="https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.show.html#matplotlib.pyplot.show" title="matplotlib.pyplot.show" class="sphx-glr-backref-module-matplotlib-pyplot sphx-glr-backref-type-py-function"><span class="n">plt</span><span class="o">.</span><span class="n">show</span></a><span class="p">()</span>
 </pre></div>
 </div>
-<p class="sphx-glr-timing"><strong>Total running time of the script:</strong> (0 minutes 9.677 seconds)</p>
+<p class="sphx-glr-timing"><strong>Total running time of the script:</strong> (0 minutes 12.784 seconds)</p>
 <div class="sphx-glr-footer sphx-glr-footer-example docutils container" id="sphx-glr-download-auto-examples-hybrid-12-plot-weight-scope-py">
 <div class="sphx-glr-download sphx-glr-download-jupyter docutils container">
 <p><a class="reference download internal" download="" href="../../_downloads/b85172d89a17cb1134d4cef51b41c99d/12_plot_weight_scope.ipynb"><code class="xref download docutils literal notranslate"><span class="pre">Download</span> <span class="pre">Jupyter</span> <span class="pre">notebook:</span> <span class="pre">12_plot_weight_scope.ipynb</span></code></a></p>
@@ -725,7 +726,7 @@ Factor weights, level 4      log loss [0.379 0.274 0.229 0.194]
       <i class="fa-solid fa-angle-left"></i>
       <div class="prev-next-info">
         <p class="prev-next-subtitle">previous</p>
-        <p class="prev-next-title">Discriminatively weighted models</p>
+        <p class="prev-next-title">Weighted models</p>
       </div>
     </a>
     <a class="right-next"

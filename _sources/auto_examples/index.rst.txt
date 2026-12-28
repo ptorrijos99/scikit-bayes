@@ -129,7 +129,8 @@ Generative AnDE Models
 ----------------------
 
 Averaged n-Dependence Estimators: what they solve that Naive Bayes cannot,
-how their components are combined, and what the order of dependence costs.
+how their components are combined, what the order of dependence costs and
+why the units of the data do not matter.
 
 
 
@@ -238,6 +239,23 @@ how their components are combined, and what the order of dependence costs.
 .. raw:: html
 
       <div class="sphx-glr-thumbnail-title">Cost of the order of dependence</div>
+    </div>
+
+
+.. raw:: html
+
+    <div class="sphx-glr-thumbcontainer" tooltip="Writing a length in metres or in millimetres says nothing about the class, so it should not change a prediction. In an ensemble of SPnDEs it can.">
+
+.. only:: html
+
+  .. image:: /auto_examples/ande/images/thumb/sphx_glr_24_plot_units_thumb.png
+    :alt:
+
+  :doc:`/auto_examples/ande/24_plot_units`
+
+.. raw:: html
+
+      <div class="sphx-glr-thumbnail-title">Units of the continuous attributes</div>
     </div>
 
 
@@ -380,13 +398,14 @@ on at most k other attributes: how k trades expressiveness for data.
     </div>
 
 
-Discriminatively weighted models
---------------------------------
+Weighted models
+---------------
 
 Generative models with weights learned discriminatively, on the components
 of an ensemble or on the factors of a single network (WeightedTAN and
 WeightedKDB): the granularity of the weights, how to read them and their
-effect on calibration.
+effect on calibration. The last example compares the published rules that
+weight the components of AnDE without that fit.
 
 
 
@@ -461,6 +480,23 @@ effect on calibration.
 .. raw:: html
 
       <div class="sphx-glr-thumbnail-title">Weighted TAN and KDB on duplicated attributes</div>
+    </div>
+
+
+.. raw:: html
+
+    <div class="sphx-glr-thumbcontainer" tooltip="skbn.AnDE gives the same weight to every component. Several models of the literature weight them with a rule on the training data instead, and skbn.RuleWeightedAnDE has them as combinations of two parameters, rule and average:">
+
+.. only:: html
+
+  .. image:: /auto_examples/hybrid/images/thumb/sphx_glr_25_plot_weight_rules_thumb.png
+    :alt:
+
+  :doc:`/auto_examples/hybrid/25_plot_weight_rules`
+
+.. raw:: html
+
+      <div class="sphx-glr-thumbnail-title">Published ways of weighting the components</div>
     </div>
 
 
