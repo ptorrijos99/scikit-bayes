@@ -24,8 +24,9 @@ from typing import NamedTuple
 import numba as nb
 import numpy as np
 
-from ._runtime import _INTERNAL, _gaussian_ll, _Kernel
+from ._runtime import _INTERNAL, _find, _gaussian_ll, _Kernel
 from ._spnde import _find_states
+from ._states import _state_index
 from ._weighted import _pairwise_sum, _pool_derivative
 
 # Samples in a block. The states of a component are read again by the other
@@ -123,12 +124,144 @@ def _block_cells(first, m, rows, n_rows, n_terms, cells, keys, ids):
                 ids[t, a] = offset + keys[a] * card + code if code >= 0 else empty
 
 
+@nb.njit(cache=True)
+def _distinct_cells(keys, code, card, grid, out):
+    """Write in ``out`` the sorted distinct cells ``keys * card + code``, in
+    ``[0, grid)``, of the samples without a negative key or code, and return how
+    many there are. An empty ``code`` stands for zeros."""
+    n = keys.shape[0]
+    if code.shape[0]:
+        own = np.empty(n, dtype=np.int64)
+        for i in range(n):
+            own[i] = keys[i] * card + code[i] if keys[i] >= 0 and code[i] >= 0 else -1
+    else:
+        own = keys
+    if grid > 8 * n + 1024:
+        states, _ = _state_index(own, grid)
+        out[: states.shape[0]] = states
+        return states.shape[0]
+    seen = np.zeros(grid + 1, dtype=np.uint8)
+    for i in range(n):
+        seen[own[i]] = 1  # The last place is that of -1
+    found = 0
+    for k in range(grid):
+        if seen[k]:
+            out[found] = k
+            found += 1
+    return found
+
+
 @_Kernel
-def store_cells(
-    first, factors, active, weight_index, cells, inputs, tables, min_count, backoff
+def component_cells(keys, codes, child, card, n_keys):
+    """The cells ``keys * card[t] + codes[child[t]]`` of every factor ``t`` of a
+    component that occur in the samples, sorted: how many there are in each
+    factor, and those of all of them one after another. A negative key or code
+    is a missing value, and a negative ``child`` is the root, without a code."""
+    n, n_terms = keys.shape[0], child.shape[0]
+    first = np.zeros(n_terms + 1, dtype=np.int64)
+    for t in range(n_terms):
+        first[t + 1] = first[t] + min(n, n_keys * card[t])
+    found = np.zeros(n_terms, dtype=np.int64)
+    cells = np.empty(first[n_terms], dtype=np.int64)
+    for t in nb.prange(n_terms):
+        n_codes = n if child[t] >= 0 else 0
+        found[t] = _distinct_cells(
+            keys,
+            codes[max(child[t], 0), :n_codes],
+            card[t],
+            n_keys * card[t],
+            cells[first[t] : first[t + 1]],
+        )
+    n_found = 0
+    for t in range(n_terms):
+        n_found += found[t]
+    out = np.empty(n_found, dtype=np.int64)
+    at = 0
+    for t in range(n_terms):
+        for k in range(found[t]):
+            out[at + k] = cells[first[t] + k]
+        at += found[t]
+    return found, out
+
+
+@nb.njit(**_INTERNAL)
+def _weigh_component(
+    m,
+    cells,
+    size,
+    states,
+    first_of_slot,
+    base_keys,
+    bounds,
+    offsets,
+    value_stride,
+    parent_stride,
+    per_key,
 ):
+    """The component ``m`` of :func:`weigh_cells`."""
+    n_terms, n_discrete = cells.child.shape[1], cells.n_discrete[m]
+    for t in range(n_discrete):
+        u, slot, card = cells.term[m, t], cells.slot[m, t], cells.card[m, t]
+        lo, hi = bounds[m, u], bounds[m, u + 1]
+        for k in range(size[m, t]):
+            state = states[first_of_slot[slot] + k] if slot >= 0 else k
+            if t == 0:
+                key = state * value_stride[m, u]
+            else:
+                key = state % card * value_stride[m, u]
+                key += state // card * parent_stride[m, u]
+            at = _find(base_keys, lo, hi, offsets[m, u] + key)
+            cells.weight[cells.offset[m, t] + k] = max(at, 0) * per_key
+    if n_discrete == n_terms:
+        return
+    slot = cells.slot[m, 0]
+    for k in range(size[m, 0]):
+        state = states[first_of_slot[slot] + k] if slot >= 0 else k
+        for t in range(n_discrete, n_terms):
+            u, g = cells.term[m, t], cells.gidx[cells.child[m, t]]
+            key = offsets[m, u] + state * parent_stride[m, u]
+            at = _find(base_keys, bounds[m, u], bounds[m, u + 1], key)
+            cells.gaussian_weight[cells.first_state[m] + k, g] = max(at, 0) * per_key
+
+
+@_Kernel
+def weigh_cells(
+    cells,
+    size,
+    states,
+    first_of_slot,
+    base_keys,
+    bounds,
+    offsets,
+    value_stride,
+    parent_stride,
+    per_key,
+):
+    """Give the cells their weight of class 0, that of the key
+    ``offsets + value * value_stride + parent * parent_stride`` among
+    ``base_keys[bounds[m, t] : bounds[m, t + 1]]``. The value of the root is the
+    parent instantiation, and that of a Gaussian factor is 0. ``states`` has the
+    place in its grid of the cells of every factor with a slot."""
+    for m in nb.prange(cells.child.shape[0]):
+        _weigh_component(
+            m,
+            cells,
+            size,
+            states,
+            first_of_slot,
+            base_keys,
+            bounds,
+            offsets,
+            value_stride,
+            parent_stride,
+            per_key,
+        )
+
+
+@_Kernel
+def store_cells(first, factors, active, cells, inputs, tables, min_count, backoff):
     """Fill the cells of the samples from ``first`` on, given their factors, of
-    :func:`component_scores`, and the weight of class 0 of each one."""
+    :func:`component_scores`."""
     n, n_classes, n_models, n_terms = factors.shape
     ids, keys = np.empty((n_terms, n), dtype=np.int64), np.empty(n, dtype=np.int64)
     no_skip = np.zeros(inputs.codes.shape[1], dtype=np.bool_)
@@ -146,18 +279,11 @@ def store_cells(
                 for c in range(n_classes):
                     s = states[rows[a], c]
                     cells.state[at, c] = s if s >= 0 else n_states + c
-            for t in range(n_discrete, n_terms):
-                g, term = cells.gidx[cells.child[m, t]], cells.term[m, t]
-                for a in range(rows.shape[0]):
-                    if cells.xg[first + rows[a], g] == cells.xg[first + rows[a], g]:
-                        at = cells.first_state[m] + ids[0, a] - cells.offset[m, 0]
-                        cells.gaussian_weight[at, g] = weight_index[rows[a], m, term]
         for t in range(n_discrete):
             for a in range(rows.shape[0]):
                 k = ids[t, a]
                 if k < cells.offset[m, 0]:
                     continue
-                cells.weight[k] = weight_index[rows[a], m, cells.term[m, t]]
                 for c in range(n_classes):
                     cells.value[k, c] = factors[rows[a], c, m, cells.term[m, t]]
 
@@ -238,7 +364,8 @@ def _cells_rows(
     u = np.zeros((size, n_classes, n_models))
     du = np.empty((size, n_classes, n_models))
     share, work = np.empty(n_models), np.empty(n_models)
-    total, by_class = np.empty((n_classes, size)), np.empty((3, n_classes))
+    total, scores = np.empty((n_classes, size)), np.empty(n_classes)
+    column, work_classes = np.empty(n_classes), np.empty(n_classes)
     keys, rows = np.empty(size, dtype=np.int64), np.empty(size, dtype=np.int64)
     weight = np.empty(size)
     for first in range(lo, hi, size):
@@ -284,7 +411,9 @@ def _cells_rows(
                     posterior,
                     share,
                     work,
-                    by_class,
+                    scores,
+                    column,
+                    work_classes,
                     loss,
                     du[b],
                 )
@@ -312,12 +441,22 @@ def _cells_rows(
                         out[g] += own[g] * d
 
 
+@nb.njit(cache=True)
+def _add_to(total, piece):
+    total, piece = total.ravel(), piece.ravel()  # Views, as both are contiguous
+    for k in range(total.shape[0]):
+        total[k] += piece[k]
+
+
 @_Kernel
-def cells_objective(cells, step, theta, active, Y, geometric, posterior, n_chunks):
+def cells_objective(
+    cells, step, theta, active, Y, geometric, posterior, n_chunks, n_threads
+):
     """:func:`_weighted_objective` of the factor weights, from the
     :class:`FactorCells` of the training samples. The cells are multiplied by
     their weights once, before the samples, and so is their gradient after
-    them."""
+    them. The gradient of each of the ``n_chunks`` pieces takes as much as the
+    cells, so only ``n_threads`` of them are held at once."""
     n, n_classes = Y.shape
     n_cells = cells.weight.shape[0]
     weighted = np.empty((n_cells, n_classes))
@@ -335,38 +474,47 @@ def cells_objective(cells, step, theta, active, Y, geometric, posterior, n_chunk
                     w = theta[cells.gaussian_weight[k, g] + c * step]
                     by_root[k, c, g] = scale[k, g] * w
     loss = np.zeros(n * n_classes)
-    grads = np.zeros((n_chunks, n_cells, n_classes))
-    grads_root = np.zeros((n_chunks, n_roots, n_classes, n_gauss))
+    width = min(n_chunks, n_threads)
+    grads = np.zeros((width, n_cells, n_classes))
+    grads_root = np.zeros((width, n_roots, n_classes, n_gauss))
+    total, total_root = grads[0], grads_root[0]
+    if n_chunks > width:
+        total, total_root = np.zeros(total.shape), np.zeros(total_root.shape)
     size = (n + n_chunks - 1) // n_chunks
-    for p in nb.prange(n_chunks):
-        _cells_rows(
-            p * size,
-            min(n, (p + 1) * size),
-            cells,
-            weighted,
-            by_root,
-            active,
-            Y,
-            geometric,
-            posterior,
-            loss,
-            grads[p],
-            grads_root[p],
-        )
+    for first in range(0, n_chunks, width):
+        n_pieces = min(width, n_chunks - first)
+        for p in nb.prange(n_pieces):
+            if first > 0:
+                grads[p] = 0.0
+                grads_root[p] = 0.0
+            lo = min(n, (first + p) * size)
+            _cells_rows(
+                lo,
+                min(n, lo + size),
+                cells,
+                weighted,
+                by_root,
+                active,
+                Y,
+                geometric,
+                posterior,
+                loss,
+                grads[p],
+                grads_root[p],
+            )
+        # The pieces are added in order, whatever the number of threads
+        for p in range(0 if n_chunks > width else 1, n_pieces):
+            _add_to(total, grads[p])
+            _add_to(total_root, grads_root[p])
     grad = np.zeros(theta.shape[0])
     for k in range(n_cells):
         for c in range(n_classes):
-            total = grads[0, k, c]
-            for p in range(1, n_chunks):
-                total += grads[p, k, c]
-            grad[cells.weight[k] + c * step] += cells.value[k, c] * total
+            grad[cells.weight[k] + c * step] += cells.value[k, c] * total[k, c]
     for k in range(n_roots):
         for c in range(n_classes):
             for g in range(n_gauss):
-                total = grads_root[0, k, c, g]
-                for p in range(1, n_chunks):
-                    total += grads_root[p, k, c, g]
-                grad[cells.gaussian_weight[k, g] + c * step] += scale[k, g] * total
+                weight = cells.gaussian_weight[k, g] + c * step
+                grad[weight] += scale[k, g] * total_root[k, c, g]
     return -_pairwise_sum(loss, 0, loss.shape[0]), grad
 
 

@@ -2,6 +2,15 @@
 
 All notable changes to scikit-bayes are listed here. The project follows [semantic versioning](https://semver.org/).
 
+## 1.6.1 (unreleased)
+
+The weights and the predictions are those of 1.6.0.
+
+### Performance
+
+- `WeightedAnDE` and `GaussianALR` lay out the factor weights from the distinct factors of the training data, where they went through those of every sample. On large data that step was slow and took most of the memory: with `weight_level=2`, KDD Cup 09 Upselling (40 000 samples and 230 attributes) takes less than 6 GB in all. The fits that 1.6.0 made slower than 1.5.1 are now as fast or faster: on Gas Drift (11 128 samples, 128 continuous attributes and 6 classes) five iterations of `GaussianALR` take 28 s instead of the 78 of 1.5.1, and 0.5 GB instead of 9.6.
+- `WeightedAnDE` with `modular=True` and component weights took up to 1.4 times longer in 1.6.0 than in 1.5.1, and now takes between 0.65 and 0.8 times as long.
+
 ## 1.6.0 (2026-12-28)
 
 The predictions of `AnDE` and `WeightedAnDE` with continuous attributes no longer depend on their units, and `AnDE` on discrete attributes trains and predicts faster. `RuleWeightedAnDE` adds five published ways of weighting the components: MAPLMG, MAPLMD, WAODE, AVWAODE-KL and COMP-AODE. The other models are those of 1.5.1.

@@ -323,12 +323,13 @@ def _weighted_arithmetic_scores(
 
 @nb.njit(error_model="numpy", **_INTERNAL)
 def _single_objective_rows(
-    lo, hi, index, class_step, values, n_terms, theta, active, Y, loss, grad
+    lo, hi, index, class_step, values, n_terms, theta, intercept, active, Y, loss, grad
 ):
-    """:func:`_objective_rows` of a single component without intercept, whose
-    score is that of the sample: the model of WeightedNB, WeightedTAN,
-    WeightedKDB and each of the modular weights of WeightedAnDE."""
+    """:func:`_objective_rows` of a single component, whose score is that of
+    the sample: the model of WeightedNB, WeightedTAN, WeightedKDB and each of
+    the modular weights of WeightedAnDE."""
     n_classes = Y.shape[1]
+    ones, shifted = values.shape[0] == 0, intercept.shape[0] > 0
     scores, d = np.empty(n_classes), np.empty(n_classes)
     for i in range(lo, hi):
         weight = 0.0
@@ -337,7 +338,15 @@ def _single_objective_rows(
         if weight == 0.0:
             continue
         base, row = i * n_terms, i * n_classes * n_terms
-        _term_sums(base, row, index, class_step, values, n_terms, theta, scores)
+        if ones:
+            j = index[i]
+            for c in range(n_classes):
+                scores[c] = theta[np.uintp(j + c * class_step)]
+        else:
+            _term_sums(base, row, index, class_step, values, n_terms, theta, scores)
+        if shifted:
+            for c in range(n_classes):
+                scores[c] += intercept[i, c, 0]
         if not active[i, 0]:
             for c in range(n_classes):
                 scores[c] = 0.0
@@ -347,21 +356,40 @@ def _single_objective_rows(
             if Y[i, c] > 0.0:
                 loss[i * n_classes + c] = log_prob * Y[i, c]
             d[c] = np.exp(log_prob) * weight - Y[i, c]
-        if active[i, 0]:
+        if not active[i, 0]:
+            continue
+        if ones:
+            j = index[i]
+            for c in range(n_classes):
+                grad[np.uintp(j + c * class_step)] += d[c]
+        else:
             _add_term_gradient(base, row, index, class_step, values, n_terms, d, grad)
 
 
-@nb.njit(error_model="numpy", **_INTERNAL)
+# Inlined, because the call takes longer than a sample with one component
+@nb.njit(cache=True, inline="always", error_model="numpy")
 def _pool_derivative(
-    i, u, active, Y, weight, geometric, posterior, share, work, by_class, loss, du
+    i,
+    u,
+    active,
+    Y,
+    weight,
+    geometric,
+    posterior,
+    share,
+    work,
+    scores,
+    column,
+    work_classes,
+    loss,
+    du,
 ):
     """Pool the scores ``u[c, m]`` of the components of sample ``i``, of weight
     ``weight``, write its terms of the log-likelihood in ``loss`` and get in
     ``du`` the derivative of the loss with respect to ``u``, which ends
     normalized with ``posterior``. ``share`` and ``work`` hold a value per
-    component, and ``by_class`` three per class."""
+    component, and the three that follow one per class."""
     n_classes, n_models = u.shape
-    scores, column, work_classes = by_class[0], by_class[1], by_class[2]
     if geometric:
         _geometric_pool(i, u, active, share, scores, work)
     else:
@@ -436,7 +464,8 @@ def _objective_rows(
     u = np.empty((n_classes, n_models))
     du = np.empty((n_classes, n_models))
     share, work = np.empty(n_models), np.empty(n_models)
-    by_class = np.empty((3, n_classes))
+    scores = np.empty(n_classes)
+    column, work_classes = np.empty(n_classes), np.empty(n_classes)
     for i in range(lo, hi):
         weight = 0.0
         for c in range(n_classes):
@@ -454,7 +483,9 @@ def _objective_rows(
             posterior,
             share,
             work,
-            by_class,
+            scores,
+            column,
+            work_classes,
             loss,
             du,
         )
@@ -502,7 +533,6 @@ def _weighted_objective(
     grads = np.zeros((n_chunks, theta.shape[0]))
     size = (n + n_chunks - 1) // n_chunks
     single = geometric and active.shape[1] == 1
-    single = single and values.shape[0] > 0 and intercept.shape[0] == 0
     for t in nb.prange(n_chunks):
         lo, hi = t * size, min(n, (t + 1) * size)
         if single:
@@ -514,6 +544,7 @@ def _weighted_objective(
                 values,
                 n_terms,
                 theta,
+                intercept,
                 active,
                 Y,
                 loss,

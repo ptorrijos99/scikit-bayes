@@ -169,3 +169,47 @@ def test_mixture_table_with_vanishing_weights():
     theta = np.array([-2000.0, -1000.0, 0.0, -1500.0, -1200.0, 0.0])
     nll, grad = model._nll_and_grad(theta, table, Y)
     assert np.isfinite(nll) and np.isfinite(grad).all()
+
+
+@pytest.mark.parametrize("level", [1, 2, 3, 4])
+@pytest.mark.parametrize("n_dependence", [0, 1, 2])
+@pytest.mark.parametrize("kind", ["discrete", "gaussian", "missing"])
+def test_factor_weights_are_the_keys_of_the_samples(kind, n_dependence, level):
+    X, y = _data(kind)
+    model = WeightedAnDE(
+        n_dependence=n_dependence, weight_scope="factor", weight_level=level, max_iter=1
+    ).fit(X, y)
+    codes, missing = model._encoder.transform(X)
+    keys = model._weight_base(X, codes, missing)
+    np.testing.assert_array_equal(model._base_keys, np.unique(keys[keys >= 0]))
+
+
+@pytest.mark.parametrize("scope", ["component", "factor"])
+@pytest.mark.parametrize("kind", ["discrete", "mixed", "missing"])
+def test_modular_weights_do_not_depend_on_the_design(kind, scope, monkeypatch):
+    X, y = _data(kind)
+    weights = []
+    for full_design in FULL:
+        monkeypatch.setattr(ande, "_FULL_DESIGN", full_design)
+        model = WeightedAnDE(
+            weight_scope=scope, weight_level=4, modular=True, max_iter=3
+        )
+        weights.append(model.fit(X, y).learned_weights_)
+    np.testing.assert_allclose(weights[0], weights[2], rtol=1e-8)
+    np.testing.assert_allclose(weights[1], weights[2], rtol=1e-8)
+
+
+@pytest.mark.skipif(nb.config.DISABLE_JIT, reason="Threads need compiled kernels")
+@pytest.mark.parametrize("n_threads", [2, 3])
+@pytest.mark.parametrize("kind", ["discrete", "missing"])
+def test_factor_cells_do_not_depend_on_the_threads(kind, n_threads, monkeypatch):
+    monkeypatch.setattr(ande, "_FULL_DESIGN", 0)
+    monkeypatch.setattr(ande, "_n_pieces", lambda *sizes: 5)
+    X, y = _data(kind)
+    weights = [
+        WeightedAnDE(weight_scope="factor", weight_level=4, max_iter=3, n_jobs=n_jobs)
+        .fit(X, y)
+        .learned_weights_
+        for n_jobs in (1, n_threads)
+    ]
+    np.testing.assert_array_equal(*weights)

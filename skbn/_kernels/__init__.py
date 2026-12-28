@@ -100,9 +100,11 @@ from ._training import (
     POSTERIORS,
     FactorCells,
     cells_objective,
+    component_cells,
     expand_cells,
     store_cells,
     store_mixture,
+    weigh_cells,
     weighted_mixture_objective,
 )
 from ._weighted import (
@@ -176,7 +178,9 @@ __all__ = [
     "pair_offsets",
     "pooled_scores",
     "triple_offsets",
+    "component_cells",
     "store_cells",
+    "weigh_cells",
     "store_mixture",
     "weighted_mixture_objective",
 ]

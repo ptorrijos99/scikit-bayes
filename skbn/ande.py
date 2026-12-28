@@ -43,6 +43,7 @@ from operator import attrgetter
 from typing import NamedTuple, Optional
 
 import numpy as np
+from numba import get_num_threads
 from sklearn.base import _fit_context
 from sklearn.utils import Bunch
 from sklearn.utils._param_validation import Interval, StrOptions
@@ -77,10 +78,12 @@ from ._kernels import (
     _weighted_geometric_scores,
     _weighted_objective,
     cells_objective,
+    component_cells,
     component_scores,
     expand_cells,
     store_cells,
     store_mixture,
+    weigh_cells,
     weighted_mixture_objective,
 )
 
@@ -566,6 +569,7 @@ class _CellsDesign(NamedTuple):
                 n_values,
                 self.cells.value.size + self.cells.gaussian_weight.size * Y.shape[1],
             ),
+            get_num_threads(),
         )
 
 
@@ -1058,26 +1062,76 @@ class WeightedAnDE(AnDE):
         size = size * (parent_cards if "parents" in dims else 1)
         self._term_offsets = np.cumsum(size.ravel()).reshape(size.shape) - size
 
-        seen = []
-        for block in _row_chunks(len(X), 8 * X.shape[1]):
-            Xb = X[block]
-            X_parents_disc, punseen = self._encoder.transform(Xb)
-            for rows in _row_chunks(len(Xb), size.size):
-                chunk_keys = self._weight_base(
-                    Xb[rows], X_parents_disc[rows], punseen[rows]
-                )
-                valid = chunk_keys[chunk_keys >= 0]
-                if len(valid):
-                    seen.append(np.unique(valid))
-        self._base_keys = (
-            np.unique(np.concatenate(seen)) if seen else np.zeros(0, dtype=np.int64)
-        )
+        if self._weight_scope == "factor":
+            self._base_keys = self._factor_keys(X, dims)
+        else:
+            self._base_keys = self._component_keys(X)
         self._n_seen = len(self._base_keys) * per_key
         self.n_weights_ = self._n_seen + 1
         self._component_bounds = np.append(
             np.searchsorted(self._base_keys, self._term_offsets[:, 0]) * per_key,
             self._n_seen,
         )
+
+    def _component_keys(self, X):
+        """The keys of the component weights that occur in ``X``."""
+        seen = [np.zeros(0, dtype=np.int64)]
+        for block in _row_chunks(len(X), 8 * X.shape[1]):
+            Xb = X[block]
+            X_parents_disc, punseen = self._encoder.transform(Xb)
+            for rows in _row_chunks(len(Xb), self._term_offsets.size):
+                keys = self._weight_base(Xb[rows], X_parents_disc[rows], punseen[rows])
+                seen.append(np.unique(keys[keys >= 0]))
+        return np.unique(np.concatenate(seen))
+
+    def _factor_keys(self, X, dims):
+        """The keys of the factor weights, of dimensions ``dims``, that occur in
+        ``X``. The factors are ordered by key, and so are the cells of each one,
+        so the keys are found factor by factor."""
+        offsets = self._term_offsets
+        if not dims or not len(X):
+            return offsets.ravel() if len(X) else np.zeros(0, dtype=np.int64)
+        codes, pcodes, punseen = self._training_codes(X)
+        parents, strides = self._tables.parents, self._tables.strides
+        n_combos = self._tables.n_combos
+        child = np.insert(self._children(), 0, -1, axis=1).astype(np.int64)
+        card = self._term_cardinalities()[0].astype(np.int64)
+        card[:, 0] = 1
+        by_parents = "parents" in dims
+        if not by_parents:
+            values = [np.unique(code[code >= 0]) for code in codes]
+        seen = []
+        for m, own in enumerate(parents):
+            keys = strides[m] @ pcodes[own].astype(np.int64)
+            keys[punseen[own].any(axis=0)] = -1
+            n_terms = child.shape[1] if by_parents else 1
+            with _threads(self.n_jobs):
+                found, cells = component_cells(
+                    keys, codes, child[m, :n_terms], card[m, :n_terms], int(n_combos[m])
+                )
+            if by_parents:
+                # The class is innermost, then the value and then the parents
+                cells *= self._value_stride[m, 0]
+                cells += np.repeat(offsets[m], found)
+                seen.append(cells)
+                continue
+            seen.append(offsets[m, 0] + cells * self._value_stride[m, 0])
+            seen += [
+                offsets[m, t] + values[j] * self._value_stride[m, t]
+                for t, j in enumerate(child[m, 1:], start=1)
+            ]
+        return np.concatenate(seen)
+
+    def _training_codes(self, X):
+        """Codes of the values of ``X`` as attributes and as super-parents, and
+        whether the latter are missing, with the samples in the columns."""
+        codes, pcodes = np.empty((2, X.shape[1], len(X)), dtype=np.int32)
+        punseen = np.empty(codes.shape, dtype=bool)
+        for rows in _row_chunks(len(X), X.shape[1]):
+            codes[:, rows] = self._child_value_codes(X[rows]).T
+            parent_codes, missing = self._encoder.transform(X[rows])
+            pcodes[:, rows], punseen[:, rows] = parent_codes.T, missing.T
+        return codes, pcodes, punseen
 
     def _weight_base(self, X, X_parents_disc, punseen=None):
         """Key of the class-0 weight of every (sample, component, term);
@@ -1111,12 +1165,11 @@ class WeightedAnDE(AnDE):
             (keys >= 0) & (self._base_keys[pos] == keys), pos * per_key, self._n_seen
         )
 
-    def _component_scores(self, inputs, component=None):
-        """:func:`component_scores` of the ensemble, or of one component, with
-        the factors apart when they have the weights."""
+    def _component_scores(self, inputs, own=None):
+        """:func:`component_scores` of the ensemble, or of the components in the
+        slice ``own``, with the factors apart when they have the weights."""
         tables = self._tables
-        if component is not None:
-            own = slice(component, component + 1)
+        if own is not None:
             tables = tables._replace(
                 parents=tables.parents[own],
                 strides=tables.strides[own],
@@ -1210,12 +1263,19 @@ class WeightedAnDE(AnDE):
             return
         inputs = self._evaluation_inputs(X)
         index = self._weight_indices(X, inputs.pcodes, inputs.punseen)
-        for m, (lo, hi) in enumerate(zip(bounds[:-1], bounds[1:])):
-            scores, active, _ = self._component_scores(inputs, m)
-            rows = active[:, 0]
-            if rows.any():
-                design = self._build_design(index[:, m : m + 1], scores, active)
-                yield m, rows, design.component(0, rows, int(lo), int(hi))
+        # The components share part of the evaluation, so as many as fit in the
+        # size of a full design are evaluated together
+        n_models = len(self.ensemble_)
+        size = max(1, _FULL_DESIGN // (len(X) * len(self.classes_)))
+        for first in range(0, n_models, size):
+            own = slice(first, min(first + size, n_models))
+            scores, active, _ = self._component_scores(inputs, own)
+            design = self._build_design(index[:, own], scores, active)
+            for m in range(own.start, own.stop):
+                rows = active[:, m - first]
+                if rows.any():
+                    lo, hi = int(bounds[m]), int(bounds[m + 1])
+                    yield m, rows, design.component(m - first, rows, lo, hi)
 
     def _mixture_design(self, X, y_idx):
         n, n_classes, n_models = len(X), len(self.classes_), len(self.ensemble_)
@@ -1261,12 +1321,7 @@ class WeightedAnDE(AnDE):
         card = np.take_along_axis(self._term_cardinalities()[0], term, axis=1)
         card = card.astype(np.int64)
         card[:, 0] = 1
-        codes, pcodes = np.empty((2, X.shape[1], n), dtype=np.int32)
-        punseen = np.empty(X.shape, dtype=bool)
-        for rows in _row_chunks(n, X.shape[1]):
-            codes[:, rows] = self._child_value_codes(X[rows]).T
-            parent_codes, punseen[rows] = self._encoder.transform(X[rows])
-            pcodes[:, rows] = parent_codes.T
+        codes, pcodes, punseen = self._training_codes(X)
 
         # A grid of parent instantiations and values, or, when it takes more
         # than an index per sample, only the cells that occur
@@ -1279,15 +1334,17 @@ class WeightedAnDE(AnDE):
         slot = np.full(size.shape, -1, dtype=np.int64)
         slot[sparse] = np.arange(sparse.sum())
         index = np.empty((int(sparse.sum()), n), dtype=np.int32)
+        states = [np.zeros(0, dtype=np.int64)]
         for m in np.flatnonzero(sparse.any(axis=1)):
             own = tables.parents[m]
             keys = tables.strides[m] @ pcodes[own].astype(np.int64)
-            missing = punseen[:, own].any(axis=1)
+            missing = punseen[own].any(axis=0)
             for t in np.flatnonzero(sparse[m]):
                 code = codes[child[m, t]] if t else np.zeros(n, dtype=np.int32)
                 cell = np.where(missing | (code < 0), -1, keys * card[m, t] + code)
-                states, index[slot[m, t]] = _state_index(cell, int(size[m, t]))
-                size[m, t] = len(states)
+                own_states, index[slot[m, t]] = _state_index(cell, int(size[m, t]))
+                size[m, t] = len(own_states)
+                states.append(own_states)
 
         n_cells = int(size.sum()) + len(size)
         value = np.zeros((n_cells, n_classes))
@@ -1299,7 +1356,7 @@ class WeightedAnDE(AnDE):
         scale[m, tables.gidx[child[m, t]]] = self._gaussian_scale
         n_roots = size[:, 0] if gaussian.any() else np.zeros(len(size), dtype=np.int64)
         first_state = np.concatenate([[0], np.cumsum(n_roots)])
-        return {
+        layout = {
             "codes": codes,
             "pcodes": pcodes,
             "parents": tables.parents,
@@ -1318,6 +1375,7 @@ class WeightedAnDE(AnDE):
             "gaussian_weight": np.zeros((first_state[-1], n_gauss), dtype=np.int64),
             "gaussian_scale": scale,
         }
+        return layout, size, states
 
     def _cells_design(self, X):
         """The :class:`_CellsDesign` of the training ``X``."""
@@ -1334,8 +1392,9 @@ class WeightedAnDE(AnDE):
         def per_class(a):
             return np.broadcast_to(a, (n_classes, len(gaussian)))
 
+        layout, size, states = self._cell_layout(X)
         cells = FactorCells(
-            **self._cell_layout(X),
+            **layout,
             gidx=np.asarray(tables.gidx, dtype=np.int64),
             xg=np.ascontiguousarray(X[:, gaussian], dtype=np.float64),
             mean=np.vstack([tables.mean, per_class(unseen[0])]),
@@ -1343,18 +1402,33 @@ class WeightedAnDE(AnDE):
             logn=np.vstack([tables.logn, per_class(unseen[2])]),
             intercept=self._class_intercept(),
         )
+        bounds = np.searchsorted(self._base_keys, self._term_offsets)
+        bounds = np.column_stack(
+            [bounds, np.append(bounds[1:, 0], len(self._base_keys))]
+        )
+        with _threads(self.n_jobs):
+            weigh_cells(
+                cells,
+                size,
+                np.concatenate(states),
+                np.cumsum([len(s) for s in states]),
+                self._base_keys,
+                bounds,
+                self._term_offsets,
+                self._value_stride,
+                self._parent_stride,
+                n_classes if self._class_step else 1,
+            )
         active = np.empty((len(X), len(self.ensemble_)), dtype=bool)
         min_count = max(self.min_parent_count, 1)
         for rows in _row_chunks(len(X), n_classes * cells.child.size):
             inputs = self._evaluation_inputs(X[rows])
             factors, active[rows], _ = self._component_scores(inputs)
             self._scale_factors(factors)
-            index = self._weight_indices(X[rows], inputs.pcodes, inputs.punseen)
             store_cells(
                 rows.start,
                 factors,
                 active[rows],
-                index,
                 cells,
                 inputs,
                 tables,
