@@ -135,7 +135,7 @@ visible, and its size depends on them and on the cut-points: with
 
 .. rst-class:: sphx-glr-timing
 
-   **Total running time of the script:** (0 minutes 0.442 seconds)
+   **Total running time of the script:** (0 minutes 0.498 seconds)
 
 
 .. _sphx_glr_download_auto_examples_ande_24_plot_units.py:
