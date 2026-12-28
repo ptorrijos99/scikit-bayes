@@ -892,11 +892,9 @@ class _BaseAnDE(_LabelInputMixin, _ChildEncodingMixin, ClassifierMixin, BaseEsti
         """Linear index of the parent instantiation of every component,
         shape (n_samples, n_models); 0 for components without parents."""
         keys = np.zeros((X_parents_disc.shape[0], len(self.ensemble_)), dtype=np.int64)
-        for m_idx, info in enumerate(self.ensemble_):
-            if info["parent_indices"]:
-                keys[:, m_idx] = (
-                    X_parents_disc[:, info["parent_indices"]] @ info["parent_strides"]
-                )
+        parents, strides = self._tables.parents, self._tables.strides
+        for q in range(parents.shape[1]):
+            keys += X_parents_disc[:, parents[:, q]] * strides[:, q]
         return keys
 
     def _get_jll_per_model(self, X, per_factor=False):

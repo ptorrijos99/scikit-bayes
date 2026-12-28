@@ -1144,7 +1144,9 @@ class WeightedAnDE(AnDE):
         check_is_fitted(self, attributes=["classes_", "ensemble_", "coef_theta_"])
         X = _validate_input(self, X, reset=False)
         n_classes, n_models = len(self.classes_), len(self.ensemble_)
-        n_terms = 1 + self.n_features_in_ - self.n_dependence
+        n_terms = 1
+        if self._weight_scope == "factor":
+            n_terms += self.n_features_in_ - self.n_dependence
         out = np.empty((X.shape[0], n_classes))
         for rows in _row_chunks(X.shape[0], n_classes * n_models * n_terms):
             design, nb_jll = self._design(X[rows])

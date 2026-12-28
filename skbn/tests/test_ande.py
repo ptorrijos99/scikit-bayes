@@ -96,3 +96,23 @@ def test_threads_give_the_same_model(cls):
     serial = cls(n_dependence=1, n_jobs=1).fit(X_MIXED, y_MIXED)
     parallel = cls(n_dependence=1, n_jobs=2).fit(X_MIXED, y_MIXED)
     assert_allclose(serial.predict_proba(X_MIXED), parallel.predict_proba(X_MIXED))
+
+
+@pytest.mark.parametrize("scope", ["component", "factor"])
+def test_weighted_predictions_do_not_depend_on_the_chunks(scope, monkeypatch):
+    rng = np.random.RandomState(0)
+    X, y = rng.randint(0, 3, size=(120, 8)), rng.randint(0, 2, 120)
+    model = WeightedAnDE(n_dependence=2, weight_scope=scope, max_iter=3)
+    model.fit(X, y)
+    calls = []
+    design = model._design
+    monkeypatch.setattr(model, "_design", lambda X: calls.append(len(X)) or design(X))
+    expected = model.predict_log_proba(X)
+    assert calls == [len(X)]
+    # A sample holds one score per class and component (28 pairs), and with
+    # factor weights one per class, component and factor (the root and 6)
+    size = 2 * 28 * (7 if scope == "factor" else 1)
+    monkeypatch.setattr("skbn._core._CHUNK_ELEMENTS", 50 * size)
+    calls.clear()
+    assert_array_equal(model.predict_log_proba(X), expected)
+    assert calls == [50, 50, 20]
