@@ -8,7 +8,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>WeightedAnDE &#8212; scikit-bayes 1.5.1.post1.dev4 documentation</title>
+    <title>WeightedAnDE &#8212; scikit-bayes 1.5.1.post1.dev5 documentation</title>
   
   
   
@@ -45,7 +45,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=8878045cc6db502f8baf" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=8878045cc6db502f8baf" />
 
-    <script src="../_static/documentation_options.js?v=9e46a208"></script>
+    <script src="../_static/documentation_options.js?v=3a3e2611"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/design-tabs.js?v=f930bc37"></script>
@@ -123,8 +123,8 @@
       
     
     
-    <img src="../_static/logo.png" class="logo__image only-light" alt="scikit-bayes 1.5.1.post1.dev4 documentation - Home"/>
-    <img src="../_static/logo.png" class="logo__image only-dark pst-js-only" alt="scikit-bayes 1.5.1.post1.dev4 documentation - Home"/>
+    <img src="../_static/logo.png" class="logo__image only-light" alt="scikit-bayes 1.5.1.post1.dev5 documentation - Home"/>
+    <img src="../_static/logo.png" class="logo__image only-dark pst-js-only" alt="scikit-bayes 1.5.1.post1.dev5 documentation - Home"/>
   
   
 </a></div>
@@ -578,9 +578,9 @@ mixture is non-convex; the geometric mean gives a convex joint problem.</p>
 ignore the “value” dimension. Only the combinations that occur in training
 get a weight; the others share one weight that keeps its generative value,
 so the number of weights is bounded by the data, not by the cardinalities
-of the attributes. Factor weights keep the per-factor log-likelihoods of
-the training set in memory, about <code class="docutils literal notranslate"><span class="pre">12</span> <span class="pre">*</span> <span class="pre">n_samples</span> <span class="pre">*</span> <span class="pre">n_classes</span> <span class="pre">*</span>
-<span class="pre">n_models</span> <span class="pre">*</span> <span class="pre">(n_features</span> <span class="pre">-</span> <span class="pre">n_dependence</span> <span class="pre">+</span> <span class="pre">1)</span></code> bytes.</p>
+of the attributes. The fit keeps every distinct factor of the training
+set in memory once, or, when they take less than about 200 MB, those of
+every sample, which is faster.</p>
 <dl class="field-list">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><dl class="simple">

@@ -1044,6 +1044,11 @@ Computational considerations
 * The cost of an optimization step grows with the number of weights each
   sample touches: one per component with component weights, one per factor
   with factor weights and one per n-join in ALR.
+* While it fits component weights with the arithmetic mean, ``WeightedAnDE``
+  keeps 8 bytes per training sample and component, or 4 per class when the
+  weights depend on it (levels 3 and 4); with the geometric mean, 8 per
+  class. Factor weights keep every distinct factor once, and an index of 4
+  bytes per sample for those of attributes with many values.
 * ``RuleWeightedAnDE(rule="map")`` keeps 8 bytes per training sample and
   component (5 with ``average="posterior"``) while it fits the weights,
   whatever the number of classes: 200 MB for 465,000 samples and 54
