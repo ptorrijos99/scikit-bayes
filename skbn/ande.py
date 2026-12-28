@@ -356,7 +356,12 @@ class AnDE(_BaseAnDE):
         """
         check_is_fitted(self, attributes=["classes_", "ensemble_"])
         X = _validate_input(self, X, reset=False)
+        if self._uses_joint_counts():
+            return self._normalize(self._joint_pooled_scores(X))
         return self._normalize(self._pooled_scores(X, self.mean == "geometric"))
+
+    def _only_pools_joints(self):
+        return self.mean == "arithmetic"
 
 
 # =============================================================================
@@ -759,6 +764,10 @@ class WeightedAnDE(AnDE):
     _weight_scope = property(attrgetter("weight_scope"))
     _weight_level = property(attrgetter("weight_level"))
     _modular = property(attrgetter("modular"))
+
+    def _only_pools_joints(self):
+        # The weights apply to the components one by one
+        return False
 
     @property
     def _offset(self):

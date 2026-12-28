@@ -38,6 +38,7 @@ from ._core import (
     _validate_sample_weight,
     _weighted_moments,
 )
+from ._joint import components, fit_joint_counts, states_seen
 from ._kernels import (
     _MAX_LIGHT,
     DISCRETE,
@@ -53,6 +54,8 @@ from ._kernels import (
     dense_estimates,
     gaussian_log_norms,
     index_states,
+    joint_component_scores,
+    joint_pooled_scores,
     pooled_scores,
 )
 from .mixed_nb import MixedNB
@@ -497,8 +500,69 @@ class _BaseAnDE(_LabelInputMixin, _ChildEncodingMixin, ClassifierMixin, BaseEsti
         else:
             codes = self._value_codes(X, cat_codes, code_type)
         del cat_codes
-        self._fit_components(X, y_int, parent_codes, codes, sample_weight=sw)
+        self._joint = None
+        if sw is None and self._only_pools_joints():
+            self._fit_joint_counts(y_int, parent_codes, codes)
+        if self._joint is None:
+            self._fit_components(X, y_int, parent_codes, codes, sample_weight=sw)
         return self
+
+    def _only_pools_joints(self):
+        """Whether the predictions are the arithmetic mean of the joints of
+        the components, so that these need no tables of their own."""
+        return False
+
+    def _fit_joint_counts(self, y_int, parent_codes, codes):
+        """Count the pairs or triples of attributes, when the attributes are
+        discrete and complete, instead of the states of every component. It
+        takes less time and memory, and the predictions are the same (to
+        rounding). Leaves ``_joint`` as it was when it does not apply."""
+        d, n_dep = self.n_features_in_, self.n_dependence
+        kind, voff, _, cards = self._layout()
+        parent_cards = self._encoder.cards_
+        # The attributes with a single value, discrete or left out, add
+        # nothing; the others have the same values as parents and as children
+        if (
+            n_dep not in (1, 2)
+            or n_dep > d
+            or self.unseen_state != "laplace"
+            or (kind == GAUSSIAN).any()
+            or (np.maximum(cards, 1) != parent_cards).any()
+            or parent_codes.min() < 0
+            or codes.min() < 0
+        ):
+            return
+        if codes is not parent_codes and not np.array_equal(codes, parent_codes):
+            return
+        n_classes = len(self.classes_)
+        backoff = self._backoff_tables(kind, voff, cards, int(cards.sum()))
+        fitted = fit_joint_counts(
+            parent_codes,
+            y_int,
+            parent_cards,
+            n_dep,
+            self.alpha,
+            n_classes,
+            backoff,
+            voff,
+            self.n_jobs,
+        )
+        if fitted is None:
+            return
+        self._joint, *seen = fitted
+        # Those of a previous fit
+        self.__dict__.pop("_tables", None)
+        parents = np.array(list(combinations(range(d), n_dep)), dtype=np.int64)
+        n_combos = np.prod(parent_cards[parents], axis=1).astype(np.int64)
+        self.ensemble_ = _Ensemble(
+            parents,
+            n_combos,
+            parent_cards[parents],
+            _parent_strides(parents, parent_cards),
+            states_seen(components(parents, d, self._joint), *seen),
+            np.log(self.alpha / (len(y_int) + self.alpha * n_classes * n_combos)),
+            d,
+        )
 
     def _bin_log_widths(self, Xg, gauss):
         """Logarithm of the width of every bin of the Gaussian attributes, in
@@ -869,6 +933,23 @@ class _BaseAnDE(_LabelInputMixin, _ChildEncodingMixin, ClassifierMixin, BaseEsti
 
     def _jll_per_model(self, X, per_factor=False):
         """:meth:`_get_jll_per_model` on an already validated ``X``."""
+        if self._uses_joint_counts():
+            tables = self._joint
+            codes, pcodes, punseen = self._joint_inputs(X)
+            attrs = tables.attrs
+            parents = components(self.ensemble_._parents, X.shape[1], tables)
+            with _threads(self.n_jobs):
+                out, active, nb_jll = joint_component_scores(
+                    np.ascontiguousarray(codes[:, attrs]),
+                    np.ascontiguousarray(pcodes[:, attrs]),
+                    np.ascontiguousarray(punseen[:, attrs]),
+                    np.ascontiguousarray(punseen[:, tables.const]),
+                    parents,
+                    max(self.min_parent_count, 1),
+                    tables,
+                    per_factor,
+                )
+            return (out if per_factor else out[..., 0]), pcodes, active, nb_jll
         inputs = self._evaluation_inputs(X)
         with _threads(self.n_jobs):
             out, active, nb_jll = component_scores(
@@ -879,6 +960,42 @@ class _BaseAnDE(_LabelInputMixin, _ChildEncodingMixin, ClassifierMixin, BaseEsti
                 per_factor,
             )
         return (out if per_factor else out[..., 0]), inputs.pcodes, active, nb_jll
+
+    def _uses_joint_counts(self):
+        # Models pickled by a version before 1.6 have no such attribute
+        return getattr(self, "_joint", None) is not None
+
+    def _joint_inputs(self, X):
+        """Value codes of a validated ``X`` as children and as parents, and
+        the mask of the parent values not seen in training."""
+        pcodes, punseen = self._encoder.transform(X)
+        if self.backoff_.feature_types_["bernoulli"]:
+            codes = self._value_codes(X)
+        else:
+            codes = np.where(punseen, -1, pcodes)
+        return codes, pcodes, punseen
+
+    def _joint_pooled_scores(self, X):
+        """:meth:`_pooled_scores`, the arithmetic pool, from the counts of the
+        pairs or triples of attributes."""
+        tables = self._joint
+        codes, pcodes, punseen = self._joint_inputs(X)
+        n_const = len(tables.const) - punseen[:, tables.const].sum(axis=1)
+        if len(tables.const):
+            codes, pcodes, punseen = (
+                np.ascontiguousarray(a[:, tables.attrs])
+                for a in (codes, pcodes, punseen)
+            )
+        with _threads(self.n_jobs):
+            return joint_pooled_scores(
+                codes,
+                pcodes,
+                punseen,
+                n_const,
+                self.n_dependence,
+                max(self.min_parent_count, 1),
+                tables,
+            )
 
     def _pooled_scores(self, X, geometric, tables=None, scale=1.0, shift=None):
         """Arithmetic or geometric pool of the components' joints for a

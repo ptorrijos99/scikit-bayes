@@ -8,6 +8,8 @@ cached on disk.
   samples to evaluate (:class:`EvaluationInputs`);
 - :mod:`._spnde`: the counts and scores of the SPnDEs of the AnDE family
   (:class:`SPnDETables`);
+- :mod:`._counts`: the same scores from one table of counts per pair or triple
+  of discrete attributes (:class:`JointCounts`);
 - :mod:`._joins`: the n-joins of AnJE and ALR;
 - :mod:`._weighted`: the scores and gradients of the discriminative weights;
 - :mod:`._conditional`: the conditionals of TAN and KDB
@@ -30,6 +32,17 @@ from ._conditional import (
     conditional_scores,
     count_conditionals,
     count_states,
+)
+from ._counts import (
+    _MAX_EXPONENT,
+    JointCounts,
+    count_joint_pairs,
+    count_joint_triples,
+    joint_component_scores,
+    joint_constants,
+    joint_pooled_scores,
+    pair_offsets,
+    triple_offsets,
 )
 from ._encoding import (
     _categorical_counts,
@@ -85,8 +98,10 @@ __all__ = [
     "IGNORED",
     "LOG_ZERO",
     "_MAX_LIGHT",
+    "_MAX_EXPONENT",
     "ConditionalTables",
     "EvaluationInputs",
+    "JointCounts",
     "SPnDETables",
     "_Kernel",
     "_categorical_counts",
@@ -108,6 +123,8 @@ __all__ = [
     "conditional_mutual_info",
     "conditional_scores",
     "count_conditionals",
+    "count_joint_pairs",
+    "count_joint_triples",
     "count_pairs",
     "count_states",
     "count_tables",
@@ -122,5 +139,10 @@ __all__ = [
     "join_objective",
     "join_rows",
     "join_scores",
+    "joint_component_scores",
+    "joint_constants",
+    "joint_pooled_scores",
+    "pair_offsets",
     "pooled_scores",
+    "triple_offsets",
 ]

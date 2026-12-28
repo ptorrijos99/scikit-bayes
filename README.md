@@ -57,7 +57,7 @@ The development version installs from GitHub:
 pip install git+https://github.com/ptorrijos99/scikit-bayes.git
 ```
 
-The models run in Numba kernels that are compiled the first time each model is used and then cached on disk, so the first fit after installing takes from a couple of seconds (`MixedNB`) to some ten (`AnDE`), and later sessions start in a fraction of a second. To pay that once and check the installation:
+The models run in Numba kernels that are compiled the first time each model is used and then cached on disk, so the first fit after installing takes from a few seconds (`MixedNB`) to between 20 and 40 (`AnDE`), and later sessions start in a fraction of a second. To pay that once and check the installation:
 
 ```bash
 python -m skbn

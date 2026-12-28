@@ -11,6 +11,11 @@ All notable changes to scikit-bayes are listed here. The project follows [semant
 ### Added
 
 - `continuous_parents`, `"density"` (the default) or `"probability"`, in `AnDE` and `WeightedAnDE`.
+- `python -m skbn` also compiles the kernels of `AnDE` on discrete attributes.
+
+### Performance
+
+- `AnDE` on discrete attributes (categorical, binary or discretized) keeps one table of counts per pair of attributes, or per triple with `n_dependence=2`, where each component had its own, and multiplies the smoothed counts instead of adding their logarithms. The idea of a single table is that of the `XA2DE` engine of BayesNet and of the AnDE of Weka. On synthetic data with 60 000 samples, 30 attributes and 5 classes (median of five runs in one thread) `n_dependence=2` fits 2 times faster (0.50 to 0.25 s) and predicts 1.2 times (9.2 to 7.6 s), and the process takes 275 MB instead of 410; with `n_dependence=1` both are between 1.2 and 1.4 times faster. The gain in prediction is larger with many classes: 8.8 times with the 26 of Letter Recognition (3.5 to 0.4 s). The predictions are the same (to rounding). It applies without missing values or `sample_weight` in training, with `alpha` above 0 and the arithmetic mean, and when the tables take less memory than those of the components.
 
 ## 1.5.1 (2026-12-22)
 

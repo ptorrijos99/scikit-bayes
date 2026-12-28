@@ -28,6 +28,12 @@ def test_check_runs_every_classifier():
     assert checked == classifiers
 
 
+def test_check_compiles_the_joint_counts():
+    X, y = np.arange(40).reshape(20, 2) % 3.0, np.arange(20) % 2
+    discrete = [m for n, m in _check._models(None).items() if "discretized" in n]
+    assert [m.fit(X, y)._joint is not None for m in discrete] == [True, True]
+
+
 def test_check_passes_and_reports_every_model(capsys):
     assert main([]) == 0
     out = capsys.readouterr().out

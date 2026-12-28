@@ -962,6 +962,13 @@ Computational considerations
 * The parameters are stored only for the augmented states and the cells seen
   in training, so the memory of a model is bounded by the data rather than by
   the cardinalities of the attributes.
+* When all the attributes are discrete (or discretized) and complete,
+  ``AnDE`` with one or two super-parents and the arithmetic mean keeps one
+  table of counts per pair or triple of attributes, which all the components
+  share, instead of a table per component. It has a cell for every
+  combination of values, so it is only used up to a size that depends on the
+  number of samples (256 MB at most when the tables of the components would
+  take less). The predictions are the same.
 * The cost of an optimization step grows with the number of weights each
   sample touches: one per component with component weights, one per factor
   with factor weights and one per n-join in ALR.

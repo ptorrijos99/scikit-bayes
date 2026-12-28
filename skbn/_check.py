@@ -72,6 +72,13 @@ def _models(n_jobs):
         "WeightedNB()": WeightedNB(max_iter=20),
         "AnDE(n_dependence=1)": AnDE(n_dependence=1, n_jobs=n_jobs),
         "AnDE(n_dependence=2)": AnDE(n_dependence=2, n_jobs=n_jobs),
+        # The ensembles of discrete attributes have kernels of their own
+        "AnDE(1), discretized": AnDE(
+            1, continuous_children="discretized", n_jobs=n_jobs
+        ),
+        "AnDE(2), discretized": AnDE(
+            2, continuous_children="discretized", n_jobs=n_jobs
+        ),
         "WeightedAnDE()": WeightedAnDE(max_iter=20, n_jobs=n_jobs),
         "AnJE()": AnJE(n_jobs=n_jobs),
         "ALR()": ALR(max_iter=20, l2_reg=1.0, n_jobs=n_jobs),
