@@ -30,6 +30,22 @@ def _count_budget(n, n_attrs, n_components):
     return min(_LARGE_COUNTS, 8 * n * n_attrs * n_components)
 
 
+def max_light(n_values, n_children):
+    """Most training rows of a light state (see :class:`SPnDETables`) of
+    children with ``n_values`` values in all. A dense row of children with
+    many values takes more memory than it saves in time, so it is left for the
+    states with more rows, although not for so many that comparing a sample
+    with all of them takes longer."""
+    return max(_MAX_LIGHT, min(4 * _MAX_LIGHT, n_values // max(4 * n_children, 1)))
+
+
+def _state_bytes(counts, n_values, n_children):
+    """Memory of the estimates of the children, with ``n_values`` values in
+    all, of the states with ``counts`` training rows (see SPnDETables)."""
+    heavy = counts > max_light(n_values, n_children)
+    return 8 * n_values * np.count_nonzero(heavy) + 4 * int(counts[~heavy].sum())
+
+
 def fit_joint_counts(codes, y, cards, order, alpha, n_classes, backoff, voff, n_jobs):
     """The :class:`~skbn._kernels.JointCounts` of the ensemble with ``order``
     parents (1 or 2) of complete discrete data, and the number of augmented
@@ -58,10 +74,15 @@ def fit_joint_counts(codes, y, cards, order, alpha, n_classes, backoff, voff, n_
 
     first = np.concatenate([[0], np.cumsum(cards)]).astype(np.int64)
     pair_off = pair_offsets(cards, first, n_classes)
-    if 4 * pair_off[-1] > max(_SMALL_COUNTS, _count_budget(n, n_attrs, n_attrs)):
-        return None
     codes_t = np.ascontiguousarray(codes[:, attrs].T)
     y = y.astype(np.int64)
+    needed = 4 * int(pair_off[-1])
+    if needed > max(_SMALL_COUNTS, _count_budget(n, n_attrs, n_attrs)):
+        if order == 2:
+            return None
+        counts = np.concatenate([np.bincount(c * n_classes + y) for c in codes_t])
+        if needed > _state_bytes(counts, int(first[-1]), n_attrs):
+            return None
     triple, triple_off = np.zeros(0, dtype=np.uint16), np.zeros(1, dtype=np.int64)
     with _threads(n_jobs):
         single, pair = count_joint_pairs(codes_t, y, first, pair_off, n_classes)
@@ -69,9 +90,7 @@ def fit_joint_counts(codes, y, cards, order, alpha, n_classes, backoff, voff, n_
             dtype = np.uint16 if n < 1 << 16 else np.int32
             triple_off = triple_offsets(cards, first, n_classes)
             needed = int(triple_off[-1]) * np.dtype(dtype).itemsize
-            # The estimates of the children of the states seen (see SPnDETables)
-            heavy = pair > _MAX_LIGHT
-            other = 8 * first[-1] * np.count_nonzero(heavy) + 4 * pair[~heavy].sum()
+            other = _state_bytes(pair, int(first[-1]), n_attrs)
             budget = _count_budget(n, n_attrs, n_attrs * (n_attrs - 1) // 2)
             if needed > max(_SMALL_COUNTS, budget, other):
                 return None

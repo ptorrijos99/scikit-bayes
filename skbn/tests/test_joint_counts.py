@@ -10,7 +10,7 @@ import numpy as np
 import pytest
 from numpy.testing import assert_allclose, assert_array_equal
 
-from skbn import AnDE, WeightedAnDE, _joint
+from skbn import AnDE, WeightedAnDE, _joint, _spnde
 
 
 class _ByComponent(AnDE):
@@ -142,6 +142,37 @@ def test_data_that_need_a_table_per_component(monkeypatch):
     wide = np.random.RandomState(0).randint(0, 40, (200, 6))
     clf = AnDE(n_dependence=2, categorical_features=list(range(6)))
     assert clf.fit(wide, y[:200])._joint is None
+
+
+def test_a_large_table_that_takes_less_than_those_of_the_components(monkeypatch):
+    monkeypatch.setattr(_joint, "_SMALL_COUNTS", 0)
+    monkeypatch.setattr(_joint, "_LARGE_COUNTS", 0)
+    X, y = _discrete_data((3, 2, 4, 5, 2, 3), n=2000)
+    _assert_same_model(*_fit_both(X, y), X[:50])
+
+
+@pytest.mark.parametrize("n_dependence", [1, 2])
+@pytest.mark.parametrize("mean", ["arithmetic", "geometric"])
+def test_same_model_wherever_the_light_states_end(monkeypatch, n_dependence, mean):
+    """The states with few training rows give the same estimates from those
+    rows as from a row of the table."""
+    X, y = _discrete_data((150, 2, 120, 3), n=600)
+    params = {"n_dependence": n_dependence, "mean": mean}
+    fitted, n_dense = [], []
+    for most in (0, 4, 16, 600):
+        monkeypatch.setattr(_spnde, "most_light", lambda *_, most=most: most)
+        clf = _ByComponent(categorical_features=[0, 1, 2, 3], **params).fit(X, y)
+        fitted.append(clf.predict_log_proba(X))
+        n_dense.append(len(clf._tables.dense))
+        assert_array_equal(fitted[-1], fitted[0])
+    assert n_dense[0] > n_dense[1] > n_dense[2] >= n_dense[3] == 0
+
+
+def test_attributes_with_many_values_keep_more_states_light():
+    assert _joint.max_light(230 * 5, 230) == 16
+    assert _joint.max_light(230 * 100, 230) == 25
+    assert _joint.max_light(230 * 10**4, 230) == 64
+    assert _joint.max_light(0, 0) == 16
 
 
 def test_refit_and_pickle():

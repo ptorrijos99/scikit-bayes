@@ -8,6 +8,7 @@ import pytest
 from numpy.testing import assert_allclose
 from sklearn.base import clone
 
+import skbn.ande as ande
 from skbn import (
     ALR,
     KDB,
@@ -198,17 +199,22 @@ def test_anje_alpha_zero_with_missing_values():
     assert_allclose(proba.sum(axis=1), 1.0)
 
 
+@pytest.mark.parametrize("full_design", [0, 2000, ande._FULL_DESIGN])
 @pytest.mark.parametrize("level", [2, 3, 4])
-def test_modular_factor_weights_stay_within_their_component(monkeypatch, level):
+def test_modular_factor_weights_stay_within_their_component(
+    monkeypatch, level, full_design
+):
     # The keys of missing values share one weight, stored after those of every
     # component: fitted alone, a component must not look for it beyond its own
     # weights (the compiled kernels do not check bounds, and read, and wrote
     # to, whatever memory was there)
+    monkeypatch.setattr(ande, "_FULL_DESIGN", full_design)
     X, y = _mixed_with_nans()
     nll_and_grad = WeightedAnDE._nll_and_grad
 
     def checked(self, theta, design, Y):
-        assert 0 <= design.index.min() and design.index.max() < theta.size
+        index = design.cells.weight if hasattr(design, "cells") else design.index
+        assert 0 <= index.min() and index.max() < theta.size
         return nll_and_grad(self, theta, design, Y)
 
     monkeypatch.setattr(WeightedAnDE, "_nll_and_grad", checked)

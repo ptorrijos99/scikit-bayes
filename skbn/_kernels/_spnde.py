@@ -59,6 +59,40 @@ def index_states(y, pcodes_t, parents, strides, n_combos, n_classes, max_light):
     return sizes
 
 
+@nb.njit(**_INTERNAL, error_model="numpy")
+def _gaussian_moments(index, xg, sw, mean, var, gcount, n_states):
+    """Fill the mean and the (biased) variance of every Gaussian attribute in
+    every state, and the sum of the weights ``sw`` (empty when unweighted) of
+    its valid values, from the state ``index`` of every sample (negative when
+    it has none). The samples are read whole, one after the other: read
+    attribute by attribute, every value would be loaded from memory apart."""
+    n, n_gauss = xg.shape
+    weighted = sw.shape[0] > 0
+    for r in range(n):
+        if index[r] < 0:
+            continue
+        x, w = xg[r], sw[r] if weighted else 1.0
+        total, weight = mean[index[r]], gcount[index[r]]
+        for g in range(n_gauss):
+            valid = x[g] == x[g]
+            weight[g] += w if valid else 0.0
+            total[g] += w * x[g] if valid else 0.0
+    for s in range(n_states):
+        for g in range(n_gauss):
+            mean[s, g] = mean[s, g] / gcount[s, g] if gcount[s, g] > 0.0 else np.nan
+    for r in range(n):
+        if index[r] < 0:
+            continue
+        x, w = xg[r], sw[r] if weighted else 1.0
+        mu, total = mean[index[r]], var[index[r]]
+        for g in range(n_gauss):
+            diff = x[g] - mu[g]
+            total[g] += w * diff * diff if x[g] == x[g] else 0.0
+    for s in range(n_states):
+        for g in range(n_gauss):
+            var[s, g] = var[s, g] / gcount[s, g] if gcount[s, g] > 0.0 else np.nan
+
+
 @_Kernel
 def count_tables(
     y,
@@ -177,47 +211,13 @@ def count_tables(
                     row[offset[t] + v] += w
         if n_gauss == 0:
             continue
-        # Gaussian children of every state
-        q = 0
-        for a in range(attrs.shape[0]):
-            j = attrs[a]
-            while q < n_dep and parents[m, q] < j:
-                q += 1
-            if (q < n_dep and parents[m, q] == j) or kind[j] != GAUSSIAN:
-                continue
-            g = gidx[j]
-            for r in range(n):
-                idx = index[r]
-                if idx < 0:
-                    continue
-                x = xg[r, g]
-                if x != x:
-                    continue
-                w = sw[r] if weighted else 1.0
-                s = o + idx
-                gcount[s, g] += w
-                mean[s, g] += w * x
-            for s in range(o, o + n_states):
-                if gcount[s, g] > 0.0:
-                    mean[s, g] /= gcount[s, g]
-                else:
-                    mean[s, g] = np.nan
-            for r in range(n):
-                idx = index[r]
-                if idx < 0:
-                    continue
-                x = xg[r, g]
-                if x != x:
-                    continue
-                w = sw[r] if weighted else 1.0
-                s = o + idx
-                diff = x - mean[s, g]
-                var[s, g] += w * diff * diff
-            for s in range(o, o + n_states):
-                if gcount[s, g] > 0.0:
-                    var[s, g] /= gcount[s, g]
-                else:
-                    var[s, g] = np.nan
+        _gaussian_moments(index, xg, sw, mean[o:], var[o:], gcount[o:], n_states)
+        # A super-parent is not a child of its component
+        for q in range(n_dep):
+            j = parents[m, q]
+            if kind[j] == GAUSSIAN:
+                for s in range(o, o + n_states):
+                    mean[s, gidx[j]] = var[s, gidx[j]] = gcount[s, gidx[j]] = 0.0
     return keys_out, count, drow, loff, dense, rows, mean, var, gcount
 
 

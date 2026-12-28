@@ -39,8 +39,8 @@ from ._core import (
     _weighted_moments,
 )
 from ._joint import components, fit_joint_counts, states_seen
+from ._joint import max_light as most_light
 from ._kernels import (
-    _MAX_LIGHT,
     DISCRETE,
     GAUSSIAN,
     LOG_ZERO,
@@ -594,7 +594,6 @@ class _BaseAnDE(_LabelInputMixin, _ChildEncodingMixin, ClassifierMixin, BaseEsti
             _has_missing(X) or bool(np.any(parent_codes < 0)) or bool(np.any(codes < 0))
         )
         use_fast = sample_weight is None and not has_missing
-        max_light = _MAX_LIGHT if use_fast else 0
         sw_arr = (
             np.empty(0, dtype=np.float64)
             if sample_weight is None
@@ -624,6 +623,7 @@ class _BaseAnDE(_LabelInputMixin, _ChildEncodingMixin, ClassifierMixin, BaseEsti
         doff = np.zeros(d, dtype=np.int64)
         doff[multi] = np.cumsum(cards[multi]) - cards[multi]
         n_columns = int(cards[multi].sum())
+        max_light = most_light(n_columns, len(multi)) if use_fast else 0
         group_cards, grp = np.unique(cards, return_inverse=True)
         b_root, b_disc, b_mean, b_var, b_logn = self._backoff_tables(
             kind, voff, cards, int(cards.sum())
@@ -775,7 +775,7 @@ class _BaseAnDE(_LabelInputMixin, _ChildEncodingMixin, ClassifierMixin, BaseEsti
             with np.errstate(divide="ignore", invalid="ignore"):
                 log_hits = np.log(np.arange(n_samples + 1, dtype=float) + alpha)
                 log_total = np.log(dense_count[:, None] + alpha * group_cards[None, :])
-                light = np.arange(_MAX_LIGHT + 1, dtype=float)
+                light = np.arange(max_light + 1, dtype=float)
                 lut = np.log(light[None, None, :] + alpha) - np.log(
                     light[:, None, None] + alpha * group_cards[None, :, None]
                 )

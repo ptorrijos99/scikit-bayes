@@ -6,6 +6,7 @@
 import numba as nb
 import numpy as np
 import pytest
+from numpy.testing import assert_allclose
 from scipy.special import logsumexp
 
 from skbn._kernels import (
@@ -17,6 +18,7 @@ from skbn._kernels import (
     _weighted_geometric_scores,
     _weighted_objective,
 )
+from skbn._kernels._spnde import _gaussian_moments
 
 
 def _row_sums(x):
@@ -135,3 +137,37 @@ def test_log_softmax_normalises_scores_of_any_size():
         np.exp(_log_softmax(odd)),
         [[1 / 3] * 3, [1 / 3] * 3, [0, 0.5, 0.5], [1 / 3] * 3],
     )
+
+
+@nb.njit
+def _moments(index, xg, sw, mean, var, gcount):
+    """The kernel, which only compiled functions can call."""
+    _gaussian_moments(index, xg, sw, mean, var, gcount, len(mean))
+
+
+@pytest.mark.parametrize("weighted", [False, True])
+@pytest.mark.parametrize("missing", [False, True])
+def test_gaussian_moments_of_every_state(weighted, missing):
+    """The means and variances of every state are those of its samples with a
+    value, and a super-parent has none in its own component."""
+    rng = np.random.RandomState(0)
+    X = rng.randn(300, 4)
+    if missing:
+        X[rng.rand(*X.shape) < 0.2] = np.nan
+    w = rng.randint(1, 4, 300).astype(float)
+    index = np.where(rng.rand(300) < 0.1, -1, rng.randint(0, 5, 300))
+    mean, var, total = (np.zeros((6, 4)) for _ in range(3))
+    sw = w if weighted else np.zeros(0)
+    _moments(index, X, sw, mean, var, total)
+    w = w if weighted else np.ones(300)
+    for s in range(6):
+        for g in range(4):
+            rows = (index == s) & ~np.isnan(X[:, g])
+            assert total[s, g] == w[rows].sum()
+            if not rows.any():
+                assert np.isnan(mean[s, g]) and np.isnan(var[s, g])
+                continue
+            mu = np.average(X[rows, g], weights=w[rows])
+            assert_allclose(mean[s, g], mu, rtol=1e-12)
+            expected = np.average((X[rows, g] - mu) ** 2, weights=w[rows])
+            assert_allclose(var[s, g], expected, rtol=1e-12)

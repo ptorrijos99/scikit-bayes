@@ -352,6 +352,66 @@ def _single_objective_rows(
 
 
 @nb.njit(error_model="numpy", **_INTERNAL)
+def _pool_derivative(
+    i, u, active, Y, weight, geometric, posterior, share, work, by_class, loss, du
+):
+    """Pool the scores ``u[c, m]`` of the components of sample ``i``, of weight
+    ``weight``, write its terms of the log-likelihood in ``loss`` and get in
+    ``du`` the derivative of the loss with respect to ``u``, which ends
+    normalized with ``posterior``. ``share`` and ``work`` hold a value per
+    component, and ``by_class`` three per class."""
+    n_classes, n_models = u.shape
+    scores, column, work_classes = by_class[0], by_class[1], by_class[2]
+    if geometric:
+        _geometric_pool(i, u, active, share, scores, work)
+    else:
+        if posterior:
+            _normalize_components(u, column, work_classes)
+        # The responsibilities exp(u - score), which add up to one, share
+        # their exponentials with the score
+        for c in range(n_classes):
+            peak = -np.inf
+            for m in range(n_models):
+                if active[i, m]:
+                    peak = max(peak, u[c, m])
+            total = 0.0
+            for m in range(n_models):
+                du[c, m] = 0.0
+                if active[i, m] and peak > -np.inf:
+                    du[c, m] = np.exp(u[c, m] - peak)
+                total += du[c, m]
+            if total > 0.0:
+                scores[c] = peak + np.log(total)
+                for m in range(n_models):
+                    du[c, m] /= total
+            else:  # No active component, or all of them at -inf
+                n_active = 0
+                for m in range(n_models):
+                    n_active += active[i, m]
+                scores[c] = peak if n_active else 0.0
+    norm = _log_sum_exp(scores, work_classes, True)
+    for c in range(n_classes):
+        log_prob = scores[c] - norm
+        if Y[i, c] > 0.0:
+            loss[i * n_classes + c] = log_prob * Y[i, c]
+        dscore = np.exp(log_prob) * weight - Y[i, c]
+        if geometric:
+            for m in range(n_models):
+                du[c, m] = dscore * share[m]
+        else:
+            for m in range(n_models):
+                du[c, m] *= dscore
+    if posterior and not geometric:
+        # Through log_q = u - logsumexp_c u, with q = exp(log_q) = exp(u)
+        for m in range(n_models):
+            total = 0.0
+            for c in range(n_classes):
+                total += du[c, m]
+            for c in range(n_classes):
+                du[c, m] -= np.exp(u[c, m]) * total
+
+
+@nb.njit(error_model="numpy", **_INTERNAL)
 def _objective_rows(
     lo,
     hi,
@@ -374,10 +434,9 @@ def _objective_rows(
     n_classes = Y.shape[1]
     ones = values.shape[0] == 0
     u = np.empty((n_classes, n_models))
-    du = np.empty((n_classes, n_models))  # Derivative of the loss
+    du = np.empty((n_classes, n_models))
     share, work = np.empty(n_models), np.empty(n_models)
-    scores = np.empty(n_classes)
-    column, work_classes = np.empty(n_classes), np.empty(n_classes)
+    by_class = np.empty((3, n_classes))
     for i in range(lo, hi):
         weight = 0.0
         for c in range(n_classes):
@@ -385,53 +444,20 @@ def _objective_rows(
         if weight == 0.0:
             continue
         _component_terms(i, index, class_step, values, n_terms, theta, intercept, u)
-        if geometric:
-            _geometric_pool(i, u, active, share, scores, work)
-        else:
-            if posterior:
-                _normalize_components(u, column, work_classes)
-            # The responsibilities exp(u - score), which add up to one, share
-            # their exponentials with the score
-            for c in range(n_classes):
-                peak = -np.inf
-                for m in range(n_models):
-                    if active[i, m]:
-                        peak = max(peak, u[c, m])
-                total = 0.0
-                for m in range(n_models):
-                    du[c, m] = 0.0
-                    if active[i, m] and peak > -np.inf:
-                        du[c, m] = np.exp(u[c, m] - peak)
-                    total += du[c, m]
-                if total > 0.0:
-                    scores[c] = peak + np.log(total)
-                    for m in range(n_models):
-                        du[c, m] /= total
-                else:  # No active component, or all of them at -inf
-                    n_active = 0
-                    for m in range(n_models):
-                        n_active += active[i, m]
-                    scores[c] = peak if n_active else 0.0
-        norm = _log_sum_exp(scores, work_classes, True)
-        for c in range(n_classes):
-            log_prob = scores[c] - norm
-            if Y[i, c] > 0.0:
-                loss[i * n_classes + c] = log_prob * Y[i, c]
-            dscore = np.exp(log_prob) * weight - Y[i, c]
-            if geometric:
-                for m in range(n_models):
-                    du[c, m] = dscore * share[m]
-            else:
-                for m in range(n_models):
-                    du[c, m] *= dscore
-        if posterior and not geometric:
-            # Through log_q = u - logsumexp_c u, with q = exp(log_q) = exp(u)
-            for m in range(n_models):
-                total = 0.0
-                for c in range(n_classes):
-                    total += du[c, m]
-                for c in range(n_classes):
-                    du[c, m] -= np.exp(u[c, m]) * total
+        _pool_derivative(
+            i,
+            u,
+            active,
+            Y,
+            weight,
+            geometric,
+            posterior,
+            share,
+            work,
+            by_class,
+            loss,
+            du,
+        )
         for c in range(n_classes):
             row = (i * n_classes + c) * n_models
             shift = c * class_step

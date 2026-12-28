@@ -14,6 +14,8 @@ cached on disk.
   the sample they evaluate, and the weights learned from them;
 - :mod:`._joins`: the n-joins of AnJE and ALR;
 - :mod:`._weighted`: the scores and gradients of the discriminative weights;
+- :mod:`._training`: the same objective from a compact form of the training
+  samples (:class:`FactorCells`);
 - :mod:`._conditional`: the conditionals of TAN and KDB
   (:class:`ConditionalTables`);
 - :mod:`._encoding`: the encoding of the input columns, and the sufficient
@@ -92,6 +94,17 @@ from ._spnde import (
     pooled_scores,
 )
 from ._states import EvaluationInputs, _state_index
+from ._training import (
+    JOINTS,
+    OWN_JOINT,
+    POSTERIORS,
+    FactorCells,
+    cells_objective,
+    expand_cells,
+    store_cells,
+    store_mixture,
+    weighted_mixture_objective,
+)
 from ._weighted import (
     _log_softmax,
     _pairwise_sum,
@@ -104,12 +117,16 @@ __all__ = [
     "DISCRETE",
     "GAUSSIAN",
     "IGNORED",
+    "JOINTS",
     "LOG_ZERO",
     "_MAX_LIGHT",
     "_MAX_EXPONENT",
     "ConditionalTables",
     "EvaluationInputs",
+    "FactorCells",
     "JointCounts",
+    "OWN_JOINT",
+    "POSTERIORS",
     "SPnDETables",
     "TrainingChildren",
     "_Kernel",
@@ -129,6 +146,7 @@ __all__ = [
     "_weighted_geometric_scores",
     "_weighted_objective",
     "add_components",
+    "cells_objective",
     "component_scores",
     "conditional_mutual_info",
     "conditional_scores",
@@ -141,6 +159,7 @@ __all__ = [
     "count_triples",
     "dense_estimates",
     "gaussian_log_norms",
+    "expand_cells",
     "index_states",
     "join_cells_seen",
     "join_counts",
@@ -157,4 +176,7 @@ __all__ = [
     "pair_offsets",
     "pooled_scores",
     "triple_offsets",
+    "store_cells",
+    "store_mixture",
+    "weighted_mixture_objective",
 ]

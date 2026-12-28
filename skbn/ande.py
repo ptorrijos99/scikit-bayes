@@ -66,11 +66,22 @@ from ._core import (
     _warn_not_converged,
 )
 from ._kernels import (
+    GAUSSIAN,
+    JOINTS,
+    OWN_JOINT,
+    POSTERIORS,
+    FactorCells,
+    _state_index,
     _threads,
     _weighted_arithmetic_scores,
     _weighted_geometric_scores,
     _weighted_objective,
+    cells_objective,
     component_scores,
+    expand_cells,
+    store_cells,
+    store_mixture,
+    weighted_mixture_objective,
 )
 
 # _Ensemble, the class of ``ensemble_``, is also imported here so that the
@@ -407,6 +418,15 @@ class AnDE(_BaseAnDE):
 # =============================================================================
 
 
+# Values of the training samples up to which their design holds them all, which
+# is the fastest: 128 MB
+_FULL_DESIGN = 1 << 24
+
+# Bytes that a sample and factor take in the index of the cells that occur, for
+# the factors with a full grid of cells larger than that
+_INDEX_BYTES = 4
+
+
 class _Design(NamedTuple):
     """Linear map from the weights to the component scores.
 
@@ -452,6 +472,127 @@ class _Design(NamedTuple):
             self.class_step,
             np.ascontiguousarray(values).reshape(-1),
             self.index.shape[2],
+        )
+
+    def objective(self, theta, Y, geometric, posterior):
+        """Conditional negative log-likelihood of the targets ``Y``, shape
+        (n, C), and its gradient. The last entry of ``theta``, the weight of the
+        unseen keys, is repeated as :func:`_pad_last` does."""
+        intercept = np.zeros((0, 0, 0)) if self.intercept is None else self.intercept
+        return _weighted_objective(
+            *self.kernel_args(),
+            theta,
+            intercept,
+            self.active,
+            Y,
+            geometric,
+            posterior,
+            _n_pieces(len(Y), self.index.size * Y.shape[1], theta.size),
+        )
+
+
+class _CellsDesign(NamedTuple):
+    """The factor weights on the training samples: a :class:`_Design` without
+    an array of every sample, class, component and factor."""
+
+    cells: FactorCells
+    class_step: int
+    active: np.ndarray
+
+    def component(self, m_idx, mask, lo, hi):
+        """Component ``m_idx`` alone, as :meth:`_Design.component`: a full
+        design when it is small."""
+        cells = self.cells
+        own = slice(m_idx, m_idx + 1)
+        first = cells.offset[m_idx, 0] - 1  # With its empty cell
+        last = len(cells.weight)
+        if m_idx + 1 < len(cells.offset):
+            last = cells.offset[m_idx + 1, 0] - 1
+        columns = np.flatnonzero(cells.slot[m_idx] >= 0)
+        slot = np.full((1, cells.slot.shape[1]), -1, dtype=np.int64)
+        slot[0, columns] = np.arange(len(columns))
+        roots = slice(cells.first_state[m_idx], cells.first_state[m_idx + 1])
+        cells = cells._replace(
+            parents=cells.parents[own],
+            strides=cells.strides[own],
+            child=cells.child[own],
+            term=cells.term[own],
+            n_discrete=cells.n_discrete[own],
+            offset=cells.offset[own] - first,
+            card=cells.card[own],
+            slot=slot,
+            index=cells.index[cells.slot[m_idx, columns]],
+            weight=np.maximum(cells.weight[first:last] - lo, 0),
+            value=cells.value[first:last],
+            first_state=np.array([0, roots.stop - roots.start]),
+            state=cells.state[roots],
+            gaussian_weight=np.maximum(cells.gaussian_weight[roots] - lo, 0),
+            gaussian_scale=cells.gaussian_scale[own],
+            intercept=np.ascontiguousarray(cells.intercept[:, own]),
+        )
+        rows = np.flatnonzero(mask)
+        n_classes, n_terms = cells.value.shape[1], cells.child.shape[1]
+        active = np.ones((len(rows), 1), dtype=bool)
+        if len(rows) * n_classes * n_terms <= _FULL_DESIGN:
+            values = np.empty((len(rows), n_classes, 1, n_terms))
+            index = np.empty((len(rows), 1, n_terms), dtype=np.int64)
+            expand_cells(cells, rows, values, index)
+            intercept = None
+            if len(cells.intercept):
+                shape = (len(rows), n_classes, 1)
+                intercept = np.broadcast_to(cells.intercept, shape)
+            return _Design(index, self.class_step, values, intercept, active)
+        if len(rows) < len(mask):
+            arrays = {
+                name: np.ascontiguousarray(getattr(cells, name)[:, rows])
+                for name in ("codes", "pcodes", "index")
+            }
+            cells = cells._replace(xg=cells.xg[rows], **arrays)
+        return _CellsDesign(cells, self.class_step, active)
+
+    def objective(self, theta, Y, geometric, posterior):
+        """As :meth:`_Design.objective`."""
+        n_values = self.cells.child.size * Y.size
+        return cells_objective(
+            self.cells,
+            self.class_step,
+            theta,
+            self.active,
+            Y,
+            geometric,
+            posterior,
+            _n_pieces(
+                len(Y),
+                n_values,
+                self.cells.value.size + self.cells.gaussian_weight.size * Y.shape[1],
+            ),
+        )
+
+
+class _MixtureDesign(NamedTuple):
+    """The weights of the components in the arithmetic mean on the training
+    samples, from the arrays of :func:`weighted_mixture_objective`."""
+
+    table: np.ndarray
+    peaks: np.ndarray
+    index: np.ndarray
+    class_step: int
+    y: np.ndarray
+    kind: int
+    active: np.ndarray
+
+    def objective(self, theta, Y, geometric, posterior):
+        """As :meth:`_Design.objective`."""
+        return weighted_mixture_objective(
+            theta,
+            self.table,
+            self.peaks,
+            self.index,
+            self.class_step,
+            self.y,
+            Y.sum(axis=1),
+            self.kind,
+            _n_pieces(len(Y), self.table.size, theta.size),
         )
 
 
@@ -511,9 +652,9 @@ class WeightedAnDE(AnDE):
     ignore the "value" dimension. Only the combinations that occur in training
     get a weight; the others share one weight that keeps its generative value,
     so the number of weights is bounded by the data, not by the cardinalities
-    of the attributes. Factor weights keep the per-factor log-likelihoods of
-    the training set in memory, about ``12 * n_samples * n_classes *
-    n_models * (n_features - n_dependence + 1)`` bytes.
+    of the attributes. The fit keeps every distinct factor of the training
+    set in memory once, or, when they take less than about 200 MB, those of
+    every sample, which is faster.
 
     Parameters
     ----------
@@ -970,6 +1111,50 @@ class WeightedAnDE(AnDE):
             (keys >= 0) & (self._base_keys[pos] == keys), pos * per_key, self._n_seen
         )
 
+    def _component_scores(self, inputs, component=None):
+        """:func:`component_scores` of the ensemble, or of one component, with
+        the factors apart when they have the weights."""
+        tables = self._tables
+        if component is not None:
+            own = slice(component, component + 1)
+            tables = tables._replace(
+                parents=tables.parents[own],
+                strides=tables.strides[own],
+                n_combos=tables.n_combos[own],
+                group=tables.group[own],
+            )
+        per_factor = self._weight_scope == "factor"
+        with _threads(self.n_jobs):
+            return component_scores(
+                inputs,
+                tables,
+                max(self.min_parent_count, 1),
+                self.unseen_state == "backoff",
+                per_factor,
+            )
+
+    def _weight_indices(self, X, X_parents_disc, punseen):
+        """Class-0 weight of every (sample, component, term), in int32 unless
+        there are too many weights, built in row chunks."""
+        n_models = len(self.ensemble_)
+        n_terms = self._term_offsets.shape[1]
+        wide = self.n_weights_ + len(self.classes_) >= 2**31
+        index = np.empty(
+            (len(X), n_models, n_terms), dtype=np.int64 if wide else np.int32
+        )
+        for rows in _row_chunks(len(X), n_models * n_terms):
+            index[rows] = self._weight_index(
+                self._weight_base(X[rows], X_parents_disc[rows], punseen[rows])
+            )
+        return index
+
+    def _build_design(self, index, scores, active):
+        # Exponent weights multiply the log-terms; mixture weights add to the
+        # log-joint, which becomes the intercept
+        if self._offset:
+            return _Design(index, self._class_step, None, scores[..., 0], active)
+        return _Design(index, self._class_step, scores, None, active)
+
     def _design(self, X):
         """Weighted-score design for a validated ``X``, and the NB fallback.
 
@@ -978,38 +1163,205 @@ class WeightedAnDE(AnDE):
         costs one float64 per (sample, class, component, term) and one int32
         per (sample, component, term).
         """
-        per_factor = self._weight_scope == "factor"
         inputs = self._evaluation_inputs(X)
-        with _threads(self.n_jobs):
-            out, active, nb_jll = component_scores(
-                inputs,
-                self._tables,
-                max(self.min_parent_count, 1),
-                self.unseen_state == "backoff",
-                per_factor,
-            )
-        ll = out if per_factor else out[..., 0]
-        X_parents_disc, punseen = inputs.pcodes, inputs.punseen
-        n_samples, _, n_models = ll.shape[:3]
-        n_terms = ll.shape[3] if per_factor else 1
-        idx_dtype = (
-            np.int32 if self.n_weights_ + len(self.classes_) < 2**31 else np.int64
+        scores, active, nb_jll = self._component_scores(inputs)
+        index = self._weight_indices(X, inputs.pcodes, inputs.punseen)
+        return self._build_design(index, scores, active), nb_jll
+
+    # --- Training design ----------------------------------------------------
+    # The training samples are evaluated once per iteration, so the arrays with
+    # which they are must be in memory: they are laid out to be small
+
+    # What multiplies the Gaussian factors (see GaussianALR)
+    _gaussian_scale = 1.0
+
+    def _scale_factors(self, factors):
+        """Change in place the factors that the weights multiply."""
+
+    def _class_intercept(self):
+        """Score that every class and component starts from, or an empty
+        array."""
+        return np.zeros((0, 0))
+
+    def _training_design(self, X, y_idx):
+        """The design of the training samples, of classes ``y_idx``: the
+        smallest one with the objective of :meth:`_design`."""
+        if self._weight_scope == "factor" and not self._fits_full_design(X):
+            return self._cells_design(X)
+        if self._offset and len(self.ensemble_) > 1:
+            return self._mixture_design(X, y_idx)
+        return self._design(X)[0]
+
+    def _fits_full_design(self, X):
+        n_values = len(X) * len(self.classes_) * self._term_offsets.size
+        return n_values <= _FULL_DESIGN
+
+    def _component_designs(self, X):
+        """The samples in which every component takes part, and its design on
+        them, one component at a time."""
+        bounds = self._component_bounds
+        if self._weight_scope == "factor" or self._fits_full_design(X):
+            full = self._fits_full_design(X)
+            design = self._design(X)[0] if full else self._cells_design(X)
+            for m, (lo, hi) in enumerate(zip(bounds[:-1], bounds[1:])):
+                rows = design.active[:, m]
+                if rows.any():
+                    yield m, rows, design.component(m, rows, int(lo), int(hi))
+            return
+        inputs = self._evaluation_inputs(X)
+        index = self._weight_indices(X, inputs.pcodes, inputs.punseen)
+        for m, (lo, hi) in enumerate(zip(bounds[:-1], bounds[1:])):
+            scores, active, _ = self._component_scores(inputs, m)
+            rows = active[:, 0]
+            if rows.any():
+                design = self._build_design(index[:, m : m + 1], scores, active)
+                yield m, rows, design.component(0, rows, int(lo), int(hi))
+
+    def _mixture_design(self, X, y_idx):
+        n, n_classes, n_models = len(X), len(self.classes_), len(self.ensemble_)
+        if self._class_step:
+            kind = POSTERIORS if self._pools_posteriors else JOINTS
+            n_rows = n_classes + int(self._pools_posteriors)
+        else:
+            kind, n_rows = OWN_JOINT, 2
+        by_value = "value" in _LEVEL_DIMS["component"][self._weight_level]
+        table = np.empty((n, n_rows, n_models), dtype=np.float32)
+        peaks = np.empty((n, n_rows))
+        active = np.empty((n, n_models), dtype=bool)
+        index = []
+        for rows in _row_chunks(n, n_classes * n_models):
+            inputs = self._evaluation_inputs(X[rows])
+            scores, active[rows], _ = self._component_scores(inputs)
+            with _threads(self.n_jobs):
+                store_mixture(
+                    scores[..., 0], active[rows], y_idx, rows.start, kind, table, peaks
+                )
+            if by_value or not index:
+                own = rows if by_value else slice(1)
+                index.append(
+                    self._weight_indices(
+                        X[own], inputs.pcodes[: len(X[own])], inputs.punseen
+                    )[..., 0]
+                )
+        index = np.concatenate(index)
+        return _MixtureDesign(
+            table, peaks, index, self._class_step, y_idx, kind, active
         )
 
-        index = np.empty((n_samples, n_models, n_terms), dtype=idx_dtype)
-        for rows in _row_chunks(n_samples, n_models * n_terms):
-            index[rows] = self._weight_index(
-                self._weight_base(X[rows], X_parents_disc[rows], punseen[rows])
-            )
+    def _cell_layout(self, X):
+        """The fields of :class:`FactorCells` that place the factors of the
+        training ``X`` among its cells, still without values."""
+        tables, n = self._tables, len(X)
+        n_classes = len(self.classes_)
+        child = np.insert(self._children(), 0, -1, axis=1).astype(np.int64)
+        gaussian = (tables.kind[child] == GAUSSIAN) & (child >= 0)
+        term = np.argsort(gaussian, axis=1, kind="stable")
+        child = np.take_along_axis(child, term, axis=1)
+        gaussian = np.take_along_axis(gaussian, term, axis=1)
+        card = np.take_along_axis(self._term_cardinalities()[0], term, axis=1)
+        card = card.astype(np.int64)
+        card[:, 0] = 1
+        codes, pcodes = np.empty((2, X.shape[1], n), dtype=np.int32)
+        punseen = np.empty(X.shape, dtype=bool)
+        for rows in _row_chunks(n, X.shape[1]):
+            codes[:, rows] = self._child_value_codes(X[rows]).T
+            parent_codes, punseen[rows] = self._encoder.transform(X[rows])
+            pcodes[:, rows] = parent_codes.T
 
-        # Exponent weights multiply the log-terms; mixture weights add to the
-        # log-joint, which becomes the intercept
-        if self._offset:
-            design = _Design(index, self._class_step, None, ll, active)
+        # A grid of parent instantiations and values, or, when it takes more
+        # than an index per sample, only the cells that occur
+        size = tables.n_combos[:, None].astype(np.int64) * card
+        size[gaussian] = 0  # They have no cells
+        n_bytes = 8.0 * (n_classes + 1) * size
+        sparse = n_bytes > _INDEX_BYTES * n
+        if n_bytes.sum() <= _INDEX_BYTES * n * size.size:
+            sparse[:] = False
+        slot = np.full(size.shape, -1, dtype=np.int64)
+        slot[sparse] = np.arange(sparse.sum())
+        index = np.empty((int(sparse.sum()), n), dtype=np.int32)
+        for m in np.flatnonzero(sparse.any(axis=1)):
+            own = tables.parents[m]
+            keys = tables.strides[m] @ pcodes[own].astype(np.int64)
+            missing = punseen[:, own].any(axis=1)
+            for t in np.flatnonzero(sparse[m]):
+                code = codes[child[m, t]] if t else np.zeros(n, dtype=np.int32)
+                cell = np.where(missing | (code < 0), -1, keys * card[m, t] + code)
+                states, index[slot[m, t]] = _state_index(cell, int(size[m, t]))
+                size[m, t] = len(states)
+
+        n_cells = int(size.sum()) + len(size)
+        value = np.zeros((n_cells, n_classes))
+        offset = np.cumsum(size).reshape(size.shape) - size
+        offset += np.arange(1, len(size) + 1)[:, None]  # The empty cells
+        n_gauss = len(self.backoff_.feature_types_["gaussian"])
+        scale = np.zeros((len(size), n_gauss))
+        m, t = np.nonzero(gaussian)
+        scale[m, tables.gidx[child[m, t]]] = self._gaussian_scale
+        n_roots = size[:, 0] if gaussian.any() else np.zeros(len(size), dtype=np.int64)
+        first_state = np.concatenate([[0], np.cumsum(n_roots)])
+        return {
+            "codes": codes,
+            "pcodes": pcodes,
+            "parents": tables.parents,
+            "strides": tables.strides,
+            "child": child,
+            "term": term.astype(np.int64),
+            "n_discrete": (~gaussian).sum(axis=1).astype(np.int64),
+            "offset": offset,
+            "card": card,
+            "slot": slot,
+            "index": index,
+            "weight": np.zeros(n_cells, dtype=np.int64),
+            "value": value,
+            "first_state": first_state,
+            "state": np.zeros((first_state[-1], n_classes), dtype=np.int64),
+            "gaussian_weight": np.zeros((first_state[-1], n_gauss), dtype=np.int64),
+            "gaussian_scale": scale,
+        }
+
+    def _cells_design(self, X):
+        """The :class:`_CellsDesign` of the training ``X``."""
+        tables, n_classes = self._tables, len(self.classes_)
+        gaussian = self.backoff_.feature_types_["gaussian"]
+        backoff = self.unseen_state == "backoff"
+        if backoff:
+            unseen = (tables.b_mean, tables.b_var, tables.b_logn)
         else:
-            values = ll.reshape(n_samples, -1, n_models, n_terms)
-            design = _Design(index, self._class_step, values, None, active)
-        return design, nb_jll
+            var = self._pooled_var
+            unit = 2.0 * getattr(self, "_log_unit", np.zeros(len(gaussian)))
+            unseen = (self._pooled_mean, var, np.log(2.0 * np.pi * var) - unit)
+
+        def per_class(a):
+            return np.broadcast_to(a, (n_classes, len(gaussian)))
+
+        cells = FactorCells(
+            **self._cell_layout(X),
+            gidx=np.asarray(tables.gidx, dtype=np.int64),
+            xg=np.ascontiguousarray(X[:, gaussian], dtype=np.float64),
+            mean=np.vstack([tables.mean, per_class(unseen[0])]),
+            var=np.vstack([tables.var, per_class(unseen[1])]),
+            logn=np.vstack([tables.logn, per_class(unseen[2])]),
+            intercept=self._class_intercept(),
+        )
+        active = np.empty((len(X), len(self.ensemble_)), dtype=bool)
+        min_count = max(self.min_parent_count, 1)
+        for rows in _row_chunks(len(X), n_classes * cells.child.size):
+            inputs = self._evaluation_inputs(X[rows])
+            factors, active[rows], _ = self._component_scores(inputs)
+            self._scale_factors(factors)
+            index = self._weight_indices(X[rows], inputs.pcodes, inputs.punseen)
+            store_cells(
+                rows.start,
+                factors,
+                active[rows],
+                index,
+                cells,
+                inputs,
+                tables,
+                min_count,
+                backoff,
+            )
+        return _CellsDesign(cells, self._class_step, active)
 
     # --- Objective ----------------------------------------------------------
     def _sums_components(self, design):
@@ -1052,12 +1404,12 @@ class WeightedAnDE(AnDE):
     def _nll_and_grad(self, theta, design, Y):
         """Conditional negative log-likelihood and its gradient. Rows of ``Y``
         set to zero leave their samples out of the objective."""
-        nll, grad = _weighted_objective(
-            *self._kernel_args(theta, design),
+        n_extra = design.class_step * (len(self.classes_) - 1)
+        nll, grad = design.objective(
+            _pad_last(theta, n_extra),
             Y,
             self._sums_components(design),
             self._pools_posteriors,
-            _n_pieces(len(Y), design.index.size * Y.shape[1], theta.size),
         )
         return nll, _fold_padding(grad, theta.size)
 
@@ -1122,24 +1474,19 @@ class WeightedAnDE(AnDE):
             pos = sw > 0
             X, y_idx, sw = X[pos], y_idx[pos], sw[pos]
         self._setup_weights(X)
-        design, _ = self._design(X)
-
-        # Samples with no active component are predicted by the NB fallback,
-        # do not depend on the weights and are left out.
-        Y = np.eye(len(self.classes_))[y_idx] * design.active.any(axis=1)[:, None]
+        Y = np.eye(len(self.classes_))[y_idx]
         if sw is not None:
-            Y = Y * sw[:, None]
+            Y *= sw[:, None]
 
         theta = np.zeros(self.n_weights_) if self._offset else np.ones(self.n_weights_)
         self.n_iter_ = 0
         self._n_problems = self._n_failed = 0
 
-        # 3. Discriminative phase
-        if not self._modular:
-            theta = self._optimize(theta, design, Y)
-        elif (
-            self._offset and "class" not in _LEVEL_DIMS["component"][self._weight_level]
-        ):
+        # 3. Discriminative phase. Samples with no active component are
+        # predicted by the NB fallback, do not depend on the weights and are
+        # left out.
+        cancels = self._offset and not self._class_step
+        if cancels and self._modular:
             warnings.warn(
                 (
                     "Modular WeightedAnDE with arithmetic component weights at"
@@ -1150,16 +1497,18 @@ class WeightedAnDE(AnDE):
                 ),
                 UserWarning,
             )
+        elif cancels and self._pools_posteriors:
+            pass  # The weights cancel in the posterior of every component too
+        elif not self._modular:
+            design = self._training_design(X, y_idx)
+            Y *= design.active.any(axis=1)[:, None]
+            theta = self._optimize(theta, design, Y)
         else:
-            bounds = self._component_bounds
-            for m_idx, (lo, hi) in enumerate(zip(bounds[:-1], bounds[1:])):
-                rows = design.active[:, m_idx]
-                if rows.any():
-                    theta[lo:hi] = self._optimize(
-                        np.append(theta[lo:hi], theta[-1]),
-                        design.component(m_idx, rows, int(lo), int(hi)),
-                        Y[rows],
-                    )[:-1]
+            for m_idx, rows, design in self._component_designs(X):
+                lo, hi = self._component_bounds[m_idx : m_idx + 2]
+                theta[lo:hi] = self._optimize(
+                    np.append(theta[lo:hi], theta[-1]), design, Y[rows]
+                )[:-1]
 
         _warn_not_converged(self._n_failed, self._n_problems, self.max_iter)
         self.coef_theta_ = theta

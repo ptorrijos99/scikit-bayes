@@ -1448,20 +1448,29 @@ class GaussianALR(WeightedAnDE):
         """
         return super().fit(X, y, sample_weight=sample_weight)
 
+    @property
+    def _gaussian_scale(self):
+        return _join_exponents(self.n_features_in_, self.n_dependence)[1]
+
+    def _scale_factors(self, factors):
+        """Divide the root by its class marginal and fold the AnJE exponents
+        into the log-terms."""
+        root, child = _join_exponents(self.n_features_in_, self.n_dependence)
+        factors[..., 0] -= _root_log_marginals(self)
+        factors[..., 0] *= root
+        factors[..., 1:] *= child
+
+    def _class_intercept(self):
+        """The class prior."""
+        prior = self.backoff_.class_log_prior_[:, None]
+        return np.repeat(prior, len(self.ensemble_), axis=1)
+
     def _design(self, X):
-        """Factor-weight design with the root divided by its class marginal,
-        the AnJE exponents folded into the log-terms and the class prior as
+        """Factor-weight design of the scaled factors with the class prior as
         intercept."""
         design, nb_jll = super()._design(X)
-        root, child = _join_exponents(self.n_features_in_, self.n_dependence)
-        n_samples, n_models = design.active.shape
-        n_classes = len(self.classes_)
-        terms = design.values
-        terms[..., 0] -= _root_log_marginals(self)
-        terms[..., 0] *= root
-        terms[..., 1:] *= child
+        self._scale_factors(design.values)
         intercept = np.broadcast_to(
-            self.backoff_.class_log_prior_[None, :, None],
-            (n_samples, n_classes, n_models),
+            self._class_intercept(), (len(X), *self._class_intercept().shape)
         )
         return design._replace(intercept=intercept), nb_jll
