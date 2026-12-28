@@ -28,6 +28,7 @@ The weights and the predictions are those of 1.6.0, except in the cases listed u
 - New examples on the units of the continuous attributes and on the rules of `RuleWeightedAnDE`. The section of the user guide on units is next to the models it is about.
 - The times of the first use of a model are measured again, and the user guide gives the right range for the effect of the root of TAN.
 - `RuleWeightedAnDE` says which of the published models smooth their estimates in another way.
+- The article on the library, [arXiv:2612.35475](https://arxiv.org/abs/2612.35475), is the one to cite, in the README, the documentation and `CITATION.cff`.
 
 ## 1.6.0 (2026-12-28)
 

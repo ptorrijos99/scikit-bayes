@@ -5,6 +5,7 @@
 [![doc](https://github.com/ptorrijos99/scikit-bayes/actions/workflows/deploy-gh-pages.yml/badge.svg)](https://ptorrijos99.github.io/scikit-bayes/)
 [![Python](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org/downloads/)
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.23950884.svg)](https://doi.org/10.5281/zenodo.23950884)
+[![arXiv](https://img.shields.io/badge/arXiv-2612.35475-b31b1b.svg)](https://arxiv.org/abs/2612.35475)
 [![License](https://img.shields.io/badge/license-BSD--3--Clause-green.svg)](LICENSE)
 
 scikit-bayes adds Bayesian network classifiers to scikit-learn. Every model follows the scikit-learn estimator API, so it works in pipelines, cross-validation and grid search, supports `sample_weight` and missing values (`NaN`, `None`, `pd.NA`) natively, and takes tables that mix continuous, categorical and binary attributes, including pandas DataFrames with columns of strings or of `category` dtype. Counting and prediction run in compiled Numba kernels.
@@ -92,7 +93,20 @@ pixi shell -e dev
 
 ## Citation
 
-If you use scikit-bayes in a scientific publication, please cite:
+If you use scikit-bayes in a scientific publication, please cite [the article](https://arxiv.org/abs/2612.35475):
+
+```bibtex
+@article{torrijos2026scikitbayes,
+  author = {Torrijos, Pablo and Alcarria, {\'O}scar and G{\'a}mez, Jos{\'e} A. and Puerta, Jos{\'e} M.},
+  title = {scikit-bayes: Generative and Hybrid Semi-Naive Bayesian Classifiers in Python},
+  journal = {arXiv preprint arXiv:2612.35475},
+  year = {2026},
+  doi = {10.48550/arXiv.2612.35475},
+  url = {https://arxiv.org/abs/2612.35475}
+}
+```
+
+To cite the software itself, for instance the version you used:
 
 ```bibtex
 @software{scikit_bayes,
