@@ -47,7 +47,7 @@ each model is used, so the first fit of a model after installing or upgrading
 the package takes longer. The compiled code is cached on disk by Numba, and
 later sessions load it instead of compiling again (see
 :ref:`computational_considerations`). On a laptop the first fit takes from a
-couple of seconds (:class:`skbn.MixedNB`) to some ten
+few seconds (:class:`skbn.MixedNB`) to between 20 and 40
 (:class:`skbn.AnDE`).
 
 Checking the installation

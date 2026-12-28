@@ -8,7 +8,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>User guide : contents &#8212; scikit-bayes 1.5.0.post1.dev19 documentation</title>
+    <title>User guide : contents &#8212; scikit-bayes 1.5.1.post1.dev3 documentation</title>
   
   
   
@@ -45,7 +45,7 @@
   <link rel="preload" as="script" href="_static/scripts/bootstrap.js?digest=8878045cc6db502f8baf" />
 <link rel="preload" as="script" href="_static/scripts/pydata-sphinx-theme.js?digest=8878045cc6db502f8baf" />
 
-    <script src="_static/documentation_options.js?v=d44e2132"></script>
+    <script src="_static/documentation_options.js?v=55cf32c5"></script>
     <script src="_static/doctools.js?v=fd6eb6e6"></script>
     <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="_static/design-tabs.js?v=f930bc37"></script>
@@ -57,7 +57,7 @@
     <link rel="prev" title="Tutorial: from a table of labels to a fitted network" href="auto_examples/tutorial/00_plot_tutorial.html" />
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="1.5.0" />
+  <meta name="docsearch:version" content="1.5.1" />
   </head>
   
   
@@ -123,8 +123,8 @@
       
     
     
-    <img src="_static/logo.png" class="logo__image only-light" alt="scikit-bayes 1.5.0.post1.dev19 documentation - Home"/>
-    <img src="_static/logo.png" class="logo__image only-dark pst-js-only" alt="scikit-bayes 1.5.0.post1.dev19 documentation - Home"/>
+    <img src="_static/logo.png" class="logo__image only-light" alt="scikit-bayes 1.5.1.post1.dev3 documentation - Home"/>
+    <img src="_static/logo.png" class="logo__image only-dark pst-js-only" alt="scikit-bayes 1.5.1.post1.dev3 documentation - Home"/>
   
   
 </a></div>
@@ -513,20 +513,21 @@ estimated, and how to choose its parameters.</p>
 <li><p><a class="reference internal" href="#supervised-discretization" id="id50">Supervised discretization</a></p>
 <ul>
 <li><p><a class="reference internal" href="#discretized-children" id="id51">Discretized children</a></p></li>
+<li><p><a class="reference internal" href="#units-of-continuous-attributes" id="id52">Units of continuous attributes</a></p></li>
 </ul>
 </li>
-<li><p><a class="reference internal" href="#choosing-a-model" id="id52">Choosing a model</a></p></li>
-<li><p><a class="reference internal" href="#choosing-the-parameters" id="id53">Choosing the parameters</a></p>
+<li><p><a class="reference internal" href="#choosing-a-model" id="id53">Choosing a model</a></p></li>
+<li><p><a class="reference internal" href="#choosing-the-parameters" id="id54">Choosing the parameters</a></p>
 <ul>
-<li><p><a class="reference internal" href="#order-of-dependence" id="id54">Order of dependence</a></p></li>
-<li><p><a class="reference internal" href="#id18" id="id55">Discretization</a></p></li>
-<li><p><a class="reference internal" href="#regularization-of-the-weights" id="id56">Regularization of the weights</a></p></li>
-<li><p><a class="reference internal" href="#computational-considerations" id="id57">Computational considerations</a></p></li>
-<li><p><a class="reference internal" href="#what-the-models-do-not-handle" id="id58">What the models do not handle</a></p></li>
-<li><p><a class="reference internal" href="#missing-values-and-sample-weights" id="id59">Missing values and sample weights</a></p></li>
+<li><p><a class="reference internal" href="#order-of-dependence" id="id55">Order of dependence</a></p></li>
+<li><p><a class="reference internal" href="#id18" id="id56">Discretization</a></p></li>
+<li><p><a class="reference internal" href="#regularization-of-the-weights" id="id57">Regularization of the weights</a></p></li>
+<li><p><a class="reference internal" href="#computational-considerations" id="id58">Computational considerations</a></p></li>
+<li><p><a class="reference internal" href="#what-the-models-do-not-handle" id="id59">What the models do not handle</a></p></li>
+<li><p><a class="reference internal" href="#missing-values-and-sample-weights" id="id60">Missing values and sample weights</a></p></li>
 </ul>
 </li>
-<li><p><a class="reference internal" href="#references" id="id60">References</a></p></li>
+<li><p><a class="reference internal" href="#references" id="id61">References</a></p></li>
 </ul>
 </nav>
 <section id="introduction">
@@ -545,8 +546,9 @@ estimated, and how to choose its parameters.</p>
 </section>
 <section id="mixednb-naive-bayes-for-mixed-data">
 <span id="mixed-naive-bayes"></span><h2><a class="toc-backref" href="#id31" role="doc-backlink">MixedNB: Naive Bayes for mixed data</a><a class="headerlink" href="#mixednb-naive-bayes-for-mixed-data" title="Link to this heading">#</a></h2>
-<p><a class="reference internal" href="generated/skbn.MixedNB.html#skbn.MixedNB" title="skbn.MixedNB"><code class="xref py py-class docutils literal notranslate"><span class="pre">skbn.MixedNB</span></code></a> handles datasets with heterogeneous feature types
-by internally combining scikit-learn’s specialized Naive Bayes estimators.</p>
+<p><a class="reference internal" href="generated/skbn.MixedNB.html#skbn.MixedNB" title="skbn.MixedNB"><code class="xref py py-class docutils literal notranslate"><span class="pre">skbn.MixedNB</span></code></a> handles datasets with heterogeneous feature types:
+each attribute has a Gaussian, categorical or Bernoulli conditional, estimated
+as in the Naive Bayes classes of scikit-learn.</p>
 <p>A table of patients may hold the age (continuous, Gaussian), the sex
 (binary, Bernoulli) and the education level coded 0 to 3 (categorical). With
 scikit-learn this takes three Naive Bayes classifiers, one per type of
@@ -1164,21 +1166,26 @@ cross-validation repeated twice (accuracy / log loss):</p>
 </thead>
 <tbody>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">AnDE()</span></code></p></td>
+<td><p>0.943 / 0.112</p></td>
+<td><p>0.978 / 0.097</p></td>
+<td><p>0.960 / 0.197</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">AnDE(continuous_parents=&quot;probability&quot;)</span></code></p></td>
 <td><p>0.957 / 0.107</p></td>
 <td><p>0.975 / 0.140</p></td>
 <td><p>0.941 / 0.376</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">AnDE(strategy=&quot;mdlp&quot;,</span> <span class="pre">continuous_children=&quot;discretized&quot;)</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">AnDE(strategy=&quot;mdlp&quot;,</span> <span class="pre">continuous_children=&quot;discretized&quot;)</span></code></p></td>
 <td><p>0.927 / 0.171</p></td>
 <td><p>0.980 / 0.077</p></td>
 <td><p>0.956 / 0.190</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">TAN()</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">TAN()</span></code></p></td>
 <td><p>0.960 / 0.096</p></td>
 <td><p>0.955 / 0.394</p></td>
 <td><p>0.957 / 0.232</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">TAN(strategy=&quot;mdlp&quot;,</span> <span class="pre">continuous_children=&quot;discretized&quot;)</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">TAN(strategy=&quot;mdlp&quot;,</span> <span class="pre">continuous_children=&quot;discretized&quot;)</span></code></p></td>
 <td><p>0.927 / 0.177</p></td>
 <td><p>0.963 / 0.112</p></td>
 <td><p>0.949 / 0.189</p></td>
@@ -1187,7 +1194,33 @@ cross-validation repeated twice (accuracy / log loss):</p>
 </table>
 </div>
 <p>On the 150 samples of iris the Gaussians win; on wine and on the 30 skewed
-measurements of the breast cancer data the intervals halve the log loss.</p>
+measurements of the breast cancer data the intervals give a lower log loss,
+above all to TAN.</p>
+</section>
+<section id="units-of-continuous-attributes">
+<h3><a class="toc-backref" href="#id52" role="doc-backlink">Units of continuous attributes</a><a class="headerlink" href="#units-of-continuous-attributes" title="Link to this heading">#</a></h3>
+<p>A component of AnDE multiplies the probability of its super-parents by the
+conditionals of the other attributes, and with Gaussian children those of the
+continuous attributes are densities. A super-parent enters with the
+probability of its bin divided by the width of the bin. Every component is
+then a density of all the attributes, and the predictions of <code class="docutils literal notranslate"><span class="pre">AnDE</span></code> and
+<code class="docutils literal notranslate"><span class="pre">WeightedAnDE</span></code> do not depend on the units of the data. The first and the
+last bin end at the smallest and the largest training value, and the term
+that keeps the variances away from zero is a fraction of the variance of each
+attribute.</p>
+<p>HAODE, and the versions of the package before 1.6, use the probability of the
+bin alone, which <code class="docutils literal notranslate"><span class="pre">continuous_parents=&quot;probability&quot;</span></code> still does:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">clf</span> <span class="o">=</span> <span class="n">AnDE</span><span class="p">(</span><span class="n">continuous_parents</span><span class="o">=</span><span class="s2">&quot;probability&quot;</span><span class="p">)</span>
+<span class="n">clf</span><span class="o">.</span><span class="n">fit</span><span class="p">(</span><span class="n">X</span><span class="p">,</span> <span class="n">y</span><span class="p">)</span>
+</pre></div>
+</div>
+<p>Each component is then a density of different attributes. The arithmetic mean
+adds them up, and the weight of each one depends on the units: changing one
+attribute from metres to millimetres divides by 1000 every component where it
+is a child, and leaves the one where it is the parent. Standardize the
+attributes before fitting to compare such models. The option matters only
+with Gaussian children, and in the geometric mean of <code class="docutils literal notranslate"><span class="pre">AnDE</span></code> only when the
+scales of the attributes differ by several orders of magnitude.</p>
 <p>The same discretization is available as a transformer,
 <a class="reference internal" href="generated/skbn.MDLPDiscretizer.html#skbn.MDLPDiscretizer" title="skbn.MDLPDiscretizer"><code class="xref py py-class docutils literal notranslate"><span class="pre">skbn.MDLPDiscretizer</span></code></a>, together with
 <a class="reference internal" href="generated/skbn.DecisionTreeDiscretizer.html#skbn.DecisionTreeDiscretizer" title="skbn.DecisionTreeDiscretizer"><code class="xref py py-class docutils literal notranslate"><span class="pre">skbn.DecisionTreeDiscretizer</span></code></a>, which uses the thresholds of a
@@ -1218,7 +1251,7 @@ produces that many intervals on large samples.</p>
 </section>
 </section>
 <section id="choosing-a-model">
-<span id="id16"></span><h2><a class="toc-backref" href="#id52" role="doc-backlink">Choosing a model</a><a class="headerlink" href="#choosing-a-model" title="Link to this heading">#</a></h2>
+<span id="id16"></span><h2><a class="toc-backref" href="#id53" role="doc-backlink">Choosing a model</a><a class="headerlink" href="#choosing-a-model" title="Link to this heading">#</a></h2>
 <p>The table sums up the sections above, with <code class="docutils literal notranslate"><span class="pre">d</span></code> attributes and <code class="docutils literal notranslate"><span class="pre">n</span></code>
 training samples. The generative models are fitted by counting; the weighted
 ones then run L-BFGS-B on the conditional log-likelihood, starting at the
@@ -1318,9 +1351,9 @@ generative model by cross-validation.</p></td>
 </div>
 </section>
 <section id="choosing-the-parameters">
-<h2><a class="toc-backref" href="#id53" role="doc-backlink">Choosing the parameters</a><a class="headerlink" href="#choosing-the-parameters" title="Link to this heading">#</a></h2>
+<h2><a class="toc-backref" href="#id54" role="doc-backlink">Choosing the parameters</a><a class="headerlink" href="#choosing-the-parameters" title="Link to this heading">#</a></h2>
 <section id="order-of-dependence">
-<h3><a class="toc-backref" href="#id54" role="doc-backlink">Order of dependence</a><a class="headerlink" href="#order-of-dependence" title="Link to this heading">#</a></h3>
+<h3><a class="toc-backref" href="#id55" role="doc-backlink">Order of dependence</a><a class="headerlink" href="#order-of-dependence" title="Link to this heading">#</a></h3>
 <p>AnDE of order <code class="docutils literal notranslate"><span class="pre">n</span></code> has one component for every set of <code class="docutils literal notranslate"><span class="pre">n</span></code> attributes,
 <span class="math notranslate nohighlight">\(\binom{d}{n}\)</span> of them over <code class="docutils literal notranslate"><span class="pre">d</span></code> attributes, and each component
 estimates its children on more cells as <code class="docutils literal notranslate"><span class="pre">n</span></code> grows.</p>
@@ -1337,7 +1370,7 @@ about 40 s.</p></li>
 </ul>
 </section>
 <section id="id18">
-<h3><a class="toc-backref" href="#id55" role="doc-backlink">Discretization</a><a class="headerlink" href="#id18" title="Link to this heading">#</a></h3>
+<h3><a class="toc-backref" href="#id56" role="doc-backlink">Discretization</a><a class="headerlink" href="#id18" title="Link to this heading">#</a></h3>
 <p>The super-parents of AnDE and the attributes of AnJE, ALR, TAN and KDB are
 discretized when continuous:</p>
 <ul class="simple">
@@ -1353,7 +1386,7 @@ itself: many on large samples of an informative attribute, a single one for
 an attribute that says nothing about the class on its own.</p>
 </section>
 <section id="regularization-of-the-weights">
-<h3><a class="toc-backref" href="#id56" role="doc-backlink">Regularization of the weights</a><a class="headerlink" href="#regularization-of-the-weights" title="Link to this heading">#</a></h3>
+<h3><a class="toc-backref" href="#id57" role="doc-backlink">Regularization of the weights</a><a class="headerlink" href="#regularization-of-the-weights" title="Link to this heading">#</a></h3>
 <p><code class="docutils literal notranslate"><span class="pre">l2_reg</span></code> is the strength of the penalty <span class="math notranslate nohighlight">\(\lambda \|\mathbf{w} - 1\|^2\)</span>
 added to the <em>summed</em> conditional log-likelihood, so its effect weakens as the
 training set grows. The default of <a class="reference internal" href="generated/skbn.WeightedAnDE.html#skbn.WeightedAnDE" title="skbn.WeightedAnDE"><code class="xref py py-class docutils literal notranslate"><span class="pre">skbn.WeightedAnDE</span></code></a>,
@@ -1363,7 +1396,7 @@ and overfit small datasets with a weak penalty, so for them values between
 0.1 and 10, chosen by cross-validation, are the safe range.</p>
 </section>
 <section id="computational-considerations">
-<span id="id19"></span><h3><a class="toc-backref" href="#id57" role="doc-backlink">Computational considerations</a><a class="headerlink" href="#computational-considerations" title="Link to this heading">#</a></h3>
+<span id="id19"></span><h3><a class="toc-backref" href="#id58" role="doc-backlink">Computational considerations</a><a class="headerlink" href="#computational-considerations" title="Link to this heading">#</a></h3>
 <ul class="simple">
 <li><p>The counting and the evaluation of the SPnDEs, of the n-joins, of the
 weighted objectives and of the conditionals of TAN and KDB run in compiled
@@ -1390,13 +1423,20 @@ attributes).</p></li>
 <li><p>The parameters are stored only for the augmented states and the cells seen
 in training, so the memory of a model is bounded by the data rather than by
 the cardinalities of the attributes.</p></li>
+<li><p>When all the attributes are discrete (or discretized) and complete,
+<code class="docutils literal notranslate"><span class="pre">AnDE</span></code> with one or two super-parents and the arithmetic mean keeps one
+table of counts per pair or triple of attributes, which all the components
+share, instead of a table per component. It has a cell for every
+combination of values, so it is only used up to a size that depends on the
+number of samples (256 MB at most when the tables of the components would
+take less). The predictions are the same.</p></li>
 <li><p>The cost of an optimization step grows with the number of weights each
 sample touches: one per component with component weights, one per factor
 with factor weights and one per n-join in ALR.</p></li>
 </ul>
 </section>
 <section id="what-the-models-do-not-handle">
-<h3><a class="toc-backref" href="#id58" role="doc-backlink">What the models do not handle</a><a class="headerlink" href="#what-the-models-do-not-handle" title="Link to this heading">#</a></h3>
+<h3><a class="toc-backref" href="#id59" role="doc-backlink">What the models do not handle</a><a class="headerlink" href="#what-the-models-do-not-handle" title="Link to this heading">#</a></h3>
 <ul class="simple">
 <li><p><strong>Incremental learning.</strong> There is no <code class="docutils literal notranslate"><span class="pre">partial_fit</span></code>: the bins of the
 continuous attributes, the categories and the structure are chosen on the
@@ -1405,7 +1445,7 @@ whole training set.</p></li>
 </ul>
 </section>
 <section id="missing-values-and-sample-weights">
-<h3><a class="toc-backref" href="#id59" role="doc-backlink">Missing values and sample weights</a><a class="headerlink" href="#missing-values-and-sample-weights" title="Link to this heading">#</a></h3>
+<h3><a class="toc-backref" href="#id60" role="doc-backlink">Missing values and sample weights</a><a class="headerlink" href="#missing-values-and-sample-weights" title="Link to this heading">#</a></h3>
 <ul class="simple">
 <li><p><strong>Missing values.</strong> Every classifier accepts <code class="docutils literal notranslate"><span class="pre">NaN</span></code> (and <code class="docutils literal notranslate"><span class="pre">None</span></code> or pandas
 missing values in label columns) in both <code class="docutils literal notranslate"><span class="pre">fit</span></code> and <code class="docutils literal notranslate"><span class="pre">predict</span></code>. During
@@ -1425,7 +1465,7 @@ log-likelihood objective. Rows with weight 0 are ignored.</p></li>
 </section>
 </section>
 <section id="references">
-<h2><a class="toc-backref" href="#id60" role="doc-backlink">References</a><a class="headerlink" href="#references" title="Link to this heading">#</a></h2>
+<h2><a class="toc-backref" href="#id61" role="doc-backlink">References</a><a class="headerlink" href="#references" title="Link to this heading">#</a></h2>
 <aside class="footnote-list brackets">
 <aside class="footnote brackets" id="id20" role="doc-footnote">
 <span class="label"><span class="fn-bracket">[</span><a role="doc-backlink" href="#id2">1</a><span class="fn-bracket">]</span></span>
@@ -1561,6 +1601,7 @@ Discovery and Data Mining (KDD-96), 335-338.</p>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#weighted-tan-and-kdb">Weighted TAN and KDB</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#supervised-discretization">Supervised discretization</a><ul class="nav section-nav flex-column">
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#discretized-children">Discretized children</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#units-of-continuous-attributes">Units of continuous attributes</a></li>
 </ul>
 </li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#choosing-a-model">Choosing a model</a></li>

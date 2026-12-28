@@ -62,9 +62,9 @@ probability.
  .. code-block:: none
 
     MixedNB                  log loss 0.844   Brier 0.259
-    AnDE                     log loss 0.530   Brier 0.169
-    WeightedAnDE, component  log loss 0.478   Brier 0.154
-    WeightedAnDE, factor     log loss 0.389   Brier 0.120
+    AnDE                     log loss 0.542   Brier 0.172
+    WeightedAnDE, component  log loss 0.486   Brier 0.157
+    WeightedAnDE, factor     log loss 0.379   Brier 0.117
     ALR                      log loss 0.434   Brier 0.136
 
 
@@ -171,7 +171,7 @@ probability.
 
 .. rst-class:: sphx-glr-timing
 
-   **Total running time of the script:** (0 minutes 3.265 seconds)
+   **Total running time of the script:** (0 minutes 3.513 seconds)
 
 
 .. _sphx_glr_download_auto_examples_hybrid_14_plot_calibration.py:

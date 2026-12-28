@@ -42,7 +42,7 @@ on pairs of features and draws the checkerboard.
 
 
 .. image-sg:: /auto_examples/ande/images/sphx_glr_07_plot_a2de_xor_slice_001.png
-   :alt: Slice $z = 1$ of the three-dimensional XOR problem, MixedNB (A0DE) Accuracy on all the data: 0.542, AnDE, $n = 1$ (A1DE) Accuracy on all the data: 0.527, AnDE, $n = 2$ (A2DE) Accuracy on all the data: 0.965
+   :alt: Slice $z = 1$ of the three-dimensional XOR problem, MixedNB (A0DE) Accuracy on all the data: 0.542, AnDE, $n = 1$ (A1DE) Accuracy on all the data: 0.559, AnDE, $n = 2$ (A2DE) Accuracy on all the data: 0.965
    :srcset: /auto_examples/ande/images/sphx_glr_07_plot_a2de_xor_slice_001.png
    :class: sphx-glr-single-img
 
@@ -134,7 +134,7 @@ on pairs of features and draws the checkerboard.
 
 .. rst-class:: sphx-glr-timing
 
-   **Total running time of the script:** (0 minutes 0.892 seconds)
+   **Total running time of the script:** (0 minutes 0.934 seconds)
 
 
 .. _sphx_glr_download_auto_examples_ande_07_plot_a2de_xor_slice.py:
