@@ -401,9 +401,9 @@ compilation; they are approximate and depend on the machine.
     WeightedTAN              0.963     0.114         0.013
     WeightedKDB              0.956     0.117         0.013
     ALR                      0.987     0.112         0.020
-    LogisticRegression       0.910     0.229         0.021
-    RandomForest             0.960     0.184         0.130
-    HistGradientBoosting     0.987     0.033         0.457
+    LogisticRegression       0.910     0.229         0.022
+    RandomForest             0.960     0.184         0.131
+    HistGradientBoosting     0.987     0.033         0.491
 
 
 
@@ -1501,7 +1501,7 @@ column. The :ref:`user guide <user_guide>` describes these cases.
 
 .. rst-class:: sphx-glr-timing
 
-   **Total running time of the script:** (0 minutes 28.404 seconds)
+   **Total running time of the script:** (0 minutes 29.065 seconds)
 
 
 .. _sphx_glr_download_auto_examples_tutorial_00_plot_tutorial.py:

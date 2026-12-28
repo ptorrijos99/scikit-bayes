@@ -6,7 +6,7 @@
 
 Computation times
 =================
-**00:34.385** total execution time for 5 files **from auto_examples/hybrid**:
+**00:34.835** total execution time for 5 files **from auto_examples/hybrid**:
 
 .. container::
 
@@ -33,17 +33,17 @@ Computation times
      - Time
      - Mem (MB)
    * - :ref:`sphx_glr_auto_examples_hybrid_12_plot_weight_scope.py` (``12_plot_weight_scope.py``)
-     - 00:15.655
+     - 00:15.831
      - 0.0
    * - :ref:`sphx_glr_auto_examples_hybrid_25_plot_weight_rules.py` (``25_plot_weight_rules.py``)
-     - 00:11.511
+     - 00:11.697
      - 0.0
    * - :ref:`sphx_glr_auto_examples_hybrid_14_plot_calibration.py` (``14_plot_calibration.py``)
-     - 00:03.933
+     - 00:03.971
      - 0.0
    * - :ref:`sphx_glr_auto_examples_hybrid_22_plot_weighted_networks.py` (``22_plot_weighted_networks.py``)
-     - 00:02.859
+     - 00:02.911
      - 0.0
    * - :ref:`sphx_glr_auto_examples_hybrid_13_plot_compare_ande_interpretability.py` (``13_plot_compare_ande_interpretability.py``)
-     - 00:00.428
+     - 00:00.425
      - 0.0
