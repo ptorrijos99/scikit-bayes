@@ -177,6 +177,9 @@ def test_gaussian_moments_of_every_state(weighted, missing):
             assert_allclose(var[s, g], expected, rtol=1e-12)
 
 
+@pytest.mark.skipif(
+    nb.config.DISABLE_JIT, reason="Without the JIT there is nothing to compile"
+)
 def test_every_kernel_says_its_error_model():
     # One that does not is cached with that of the first kernel that calls it,
     # so whether it raises would depend on which model was used first

@@ -5,6 +5,7 @@
 
 import numba as nb
 import numpy as np
+import pytest
 
 import skbn
 from skbn import _check
@@ -82,6 +83,9 @@ class _Compiles:
         return np.full((len(X), 1), self.value)
 
 
+@pytest.mark.skipif(
+    nb.config.DISABLE_JIT, reason="Without the JIT there is nothing to compile"
+)
 def test_check_notices_what_is_not_compiled():
     X, y = np.zeros((4, 2)), np.zeros(4)
     model = _Compiles()
