@@ -479,6 +479,11 @@ class SPnDETables(NamedTuple):
     grp: np.ndarray
     # Attributes whose estimate in an unseen state can differ from 0
     nonzero: np.ndarray
+    # Log-width of bin ``b`` of attribute ``j`` as a parent, at ``[j, b]``
+    # (0 for a discrete attribute, which can have more values), which divides
+    # the root of a component; empty when the bins of the super-parents count
+    # as probabilities
+    log_width: np.ndarray = np.zeros((0, 0))
 
 
 class _BlockChildren(NamedTuple):
@@ -694,6 +699,20 @@ def _add_unseen(r, c, m, inputs, tables, backoff, factors):
     return total
 
 
+@nb.njit(cache=True, inline="always")
+def _parent_density(r, m, inputs, tables):
+    """What turns the probability of the bins of the super-parents of
+    component ``m`` that hold sample ``r`` into a density, in logarithms."""
+    total = 0.0
+    for q in range(tables.parents.shape[1]):
+        p = tables.parents[m, q]
+        b = inputs.pcodes[r, p]
+        # Only a discrete attribute can have more values than there are bins
+        if b < tables.log_width.shape[1]:
+            total -= tables.log_width[p, b]
+    return total
+
+
 @nb.njit(**_INTERNAL)
 def _component_totals(
     lo,
@@ -735,6 +754,11 @@ def _component_totals(
                 )
             else:
                 totals[i, c] = 0.0
+        if tables.log_width.shape[0]:
+            shift = _parent_density(lo + i, m, inputs, tables)
+            for c in range(states.shape[1]):
+                if states[i, c] >= 0 or act[i]:
+                    totals[i, c] += shift
     if tables.tcodes.shape[1]:
         _add_discrete(m, tables, block, wanted, states, totals)
     if block.gauss.shape[0]:
@@ -789,6 +813,11 @@ def _component_factors(
                 else:
                     ll = lut[int(count[s]), grp[j], hits[dcol[j]]]
                 out[i, c, 1 + j - q] = ll
+        if tables.log_width.shape[0]:
+            shift = _parent_density(r, m, inputs, tables)
+            for c in range(states.shape[1]):
+                if states[i, c] >= 0 or act[i]:
+                    out[i, c, 0] += shift
 
 
 @nb.njit(**_INTERNAL)

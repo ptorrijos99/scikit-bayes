@@ -38,8 +38,9 @@ The Naive Bayes classes of scikit-learn each take one type of feature, so a tabl
 MixedNB: Naive Bayes for mixed data
 ===================================
 
-:class:`skbn.MixedNB` handles datasets with heterogeneous feature types
-by internally combining scikit-learn's specialized Naive Bayes estimators.
+:class:`skbn.MixedNB` handles datasets with heterogeneous feature types:
+each attribute has a Gaussian, categorical or Bernoulli conditional, estimated
+as in the Naive Bayes classes of scikit-learn.
 
 A table of patients may hold the age (continuous, Gaussian), the sex
 (binary, Bernoulli) and the education level coded 0 to 3 (categorical). With
@@ -714,6 +715,10 @@ cross-validation repeated twice (accuracy / log loss):
      - wine
      - breast cancer
    * - ``AnDE()``
+     - 0.943 / 0.112
+     - 0.978 / 0.097
+     - 0.960 / 0.197
+   * - ``AnDE(continuous_parents="probability")``
      - 0.957 / 0.107
      - 0.975 / 0.140
      - 0.941 / 0.376
@@ -731,7 +736,37 @@ cross-validation repeated twice (accuracy / log loss):
      - 0.949 / 0.189
 
 On the 150 samples of iris the Gaussians win; on wine and on the 30 skewed
-measurements of the breast cancer data the intervals halve the log loss.
+measurements of the breast cancer data the intervals give a lower log loss,
+above all to TAN.
+
+Units of continuous attributes
+------------------------------
+
+A component of AnDE multiplies the probability of its super-parents by the
+conditionals of the other attributes, and with Gaussian children those of the
+continuous attributes are densities. A super-parent enters with the
+probability of its bin divided by the width of the bin. Every component is
+then a density of all the attributes, and the predictions of ``AnDE`` and
+``WeightedAnDE`` do not depend on the units of the data. The first and the
+last bin end at the smallest and the largest training value, and the term
+that keeps the variances away from zero is a fraction of the variance of each
+attribute.
+
+HAODE, and the versions of the package before 1.6, use the probability of the
+bin alone, which ``continuous_parents="probability"`` still does:
+
+.. code-block:: python
+
+    clf = AnDE(continuous_parents="probability")
+    clf.fit(X, y)
+
+Each component is then a density of different attributes. The arithmetic mean
+adds them up, and the weight of each one depends on the units: changing one
+attribute from metres to millimetres divides by 1000 every component where it
+is a child, and leaves the one where it is the parent. Standardize the
+attributes before fitting to compare such models. The option matters only
+with Gaussian children, and in the geometric mean of ``AnDE`` only when the
+scales of the attributes differ by several orders of magnitude.
 
 The same discretization is available as a transformer,
 :class:`skbn.MDLPDiscretizer`, together with

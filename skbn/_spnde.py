@@ -30,6 +30,7 @@ from ._core import (
     _VAR_SMOOTHING,
     _AttributeEncoder,
     _ChildEncodingMixin,
+    _cut_points,
     _discretized_children,
     _has_missing,
     _LabelInputMixin,
@@ -57,6 +58,10 @@ from ._kernels import (
 from .mixed_nb import MixedNB
 
 _LOG_TINY = np.log(np.finfo(float).tiny)
+
+# Narrowest bin of a continuous super-parent, in standard deviations, when its
+# probability is turned into a density
+_MIN_WIDTH = 1e-3
 
 
 def _parent_strides(parents, cards):
@@ -429,16 +434,21 @@ class _BaseAnDE(_LabelInputMixin, _ChildEncodingMixin, ClassifierMixin, BaseEsti
         # --- 1. Class-level back-off model (Naive Bayes on the original class),
         #        which also resolves the type of every attribute ---
         X, discrete, gaussian = _discretized_children(self, X, y_int, sw)
+        density = getattr(self, "continuous_parents", "probability") == "density"
         self.backoff_, cat_codes = MixedNB(
             alpha=self.alpha,
             categorical_features=self.categorical_features,
             bernoulli_features=self.bernoulli_features,
             gaussian_features=gaussian,
             var_prior_weight=self.var_prior_weight,
+            # With "density" the variances are smoothed below, attribute by
+            # attribute: a term common to all of them depends on their units
+            var_smoothing=0.0 if density else _VAR_SMOOTHING,
         )._fit_encoded(
             X, y_int, self.classes_, discrete, return_codes=True, sample_weight=sw
         )
         types = self.backoff_.feature_types_
+        density = density and len(types["gaussian"]) > 0
 
         # --- 2. Discretize parents, with the types the children use ---
         self._encoder = _AttributeEncoder(
@@ -461,8 +471,19 @@ class _BaseAnDE(_LabelInputMixin, _ChildEncodingMixin, ClassifierMixin, BaseEsti
         Xg = np.asarray(X[:, gauss], dtype=float) if gauss else np.zeros((len(X), 0))
         pooled_mean, pooled_var = _weighted_moments(Xg, sw)
         self._pooled_mean = pooled_mean
+        self._log_unit = np.zeros(len(gauss))
+        if density:
+            est = self.backoff_.estimators_["gaussian"]
+            est.epsilon_ = _VAR_SMOOTHING * pooled_var
+            est.var_ = est.var_ + est.epsilon_
+            # Every density is taken in standard deviations of its attribute
+            spread = pooled_var > 0
+            self._log_unit[spread] = 0.5 * np.log(pooled_var[spread])
         self._pooled_var = pooled_var + (
             self.backoff_.estimators_["gaussian"].epsilon_ if gauss else 0.0
+        )
+        self._log_width = (
+            self._bin_log_widths(Xg, gauss) if density else np.zeros((0, 0))
         )
 
         # --- 3. Count the SPnDEs ---
@@ -478,6 +499,22 @@ class _BaseAnDE(_LabelInputMixin, _ChildEncodingMixin, ClassifierMixin, BaseEsti
         del cat_codes
         self._fit_components(X, y_int, parent_codes, codes, sample_weight=sw)
         return self
+
+    def _bin_log_widths(self, Xg, gauss):
+        """Logarithm of the width of every bin of the Gaussian attributes, in
+        standard deviations, shape (n_features, n_bins); 0 for the others.
+        The first and the last bin end at the training range, and no bin is
+        narrower than a thousandth of the standard deviation."""
+        n_bins = int(self._encoder.cards_[gauss].max())
+        log_width = np.zeros((self.n_features_in_, n_bins))
+        for g, j in enumerate(gauss):
+            low, high = np.nanmin(Xg[:, g]), np.nanmax(Xg[:, g])
+            if high > low:
+                cuts = _cut_points(self._encoder.encoders_[j])
+                width = np.diff(np.concatenate([[low], cuts, [high]]))
+                width = width[: self._encoder.cards_[j]] / np.exp(self._log_unit[g])
+                log_width[j, : len(width)] = np.log(np.maximum(width, _MIN_WIDTH))
+        return log_width
 
     def _fit_components(self, X, y_int, parent_codes, codes, sample_weight=None):
         """Count every SPnDE and store its log-probabilities in flat tables
@@ -527,6 +564,7 @@ class _BaseAnDE(_LabelInputMixin, _ChildEncodingMixin, ClassifierMixin, BaseEsti
         b_root, b_disc, b_mean, b_var, b_logn = self._backoff_tables(
             kind, voff, cards, int(cards.sum())
         )
+        b_logn = b_logn - 2.0 * self._log_unit
 
         # Components that differ only in which attributes with a single value
         # (as parents and as children) are among their parents have the same
@@ -709,11 +747,15 @@ class _BaseAnDE(_LabelInputMixin, _ChildEncodingMixin, ClassifierMixin, BaseEsti
             is_parent = np.zeros((n_groups, d), dtype=bool)
             is_parent[np.arange(n_groups)[:, None], g_parents] = True
             child_var = np.where(is_parent[:, types["gaussian"]], -np.inf, pooled)
-            epsilon = _VAR_SMOOTHING * np.maximum(child_var.max(axis=1), 0.0)[comp]
-            var += epsilon[:, None]
+            if self._log_width.size:
+                epsilon = (_VAR_SMOOTHING * pooled)[None, :]
+            else:
+                epsilon = _VAR_SMOOTHING * np.maximum(child_var.max(axis=1), 0.0)
+                epsilon = epsilon[comp][:, None]
+            var += epsilon
             nu = self.var_prior_weight
             if n_dep and nu > 0:
-                var = (gcount * var + nu * (pooled + epsilon[:, None])) / (gcount + nu)
+                var = (gcount * var + nu * (pooled + epsilon)) / (gcount + nu)
 
         # The attributes whose estimates for an unseen state can differ from
         # 0: the others (ignored, or discrete with a single value and a
@@ -745,7 +787,7 @@ class _BaseAnDE(_LabelInputMixin, _ChildEncodingMixin, ClassifierMixin, BaseEsti
             lut=lut,
             mean=mean,
             var=var,
-            logn=gaussian_log_norms(var),
+            logn=gaussian_log_norms(var) - 2.0 * self._log_unit,
             pk_off=pk_off,
             pk_keys=pk_keys,
             pk_count=pk_count,
@@ -763,6 +805,7 @@ class _BaseAnDE(_LabelInputMixin, _ChildEncodingMixin, ClassifierMixin, BaseEsti
             doff=doff,
             grp=grp.astype(np.int64),
             nonzero=nonzero,
+            log_width=self._log_width,
         )
         self.ensemble_ = _Ensemble(
             parents,

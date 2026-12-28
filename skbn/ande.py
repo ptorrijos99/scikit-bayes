@@ -184,6 +184,19 @@ class AnDE(_BaseAnDE):
         discretizer in a pipeline. Values beyond the training range fall in
         the first or the last bin.
 
+    continuous_parents : {"density", "probability"}, default="density"
+        What the bin of a continuous super-parent adds to its components when
+        the continuous children are Gaussian. With ``"density"`` it is the
+        probability of the bin divided by its width, so that every component
+        is a density of all the attributes, and the predictions do not depend
+        on their units. The variances are smoothed with a fraction of the
+        variance of each attribute. With ``"probability"`` it is the
+        probability of the bin, as in HAODE and in the versions before 1.6.
+        The components are then densities of different attributes, and the
+        arithmetic mean gives them weights that depend on the units of the
+        data; the variances are smoothed with a fraction of the largest one.
+        It changes nothing without Gaussian children.
+
     Attributes
     ----------
     classes_ : ndarray of shape (n_classes,)
@@ -263,6 +276,7 @@ class AnDE(_BaseAnDE):
         **_BaseAnDE._parameter_constraints,
         "mean": [StrOptions({"arithmetic", "geometric"})],
         "continuous_children": [StrOptions({"gaussian", "discretized"})],
+        "continuous_parents": [StrOptions({"density", "probability"})],
     }
 
     def __init__(
@@ -280,6 +294,7 @@ class AnDE(_BaseAnDE):
         unseen_state="laplace",
         mean="arithmetic",
         continuous_children="gaussian",
+        continuous_parents="density",
     ):
         super().__init__(
             n_dependence,
@@ -296,6 +311,7 @@ class AnDE(_BaseAnDE):
         )
         self.mean = mean
         self.continuous_children = continuous_children
+        self.continuous_parents = continuous_parents
 
     @_fit_context(prefer_skip_nested_validation=True)
     def fit(self, X, y, sample_weight=None):
@@ -566,6 +582,19 @@ class WeightedAnDE(AnDE):
         discretizer in a pipeline. Values beyond the training range fall in
         the first or the last bin.
 
+    continuous_parents : {"density", "probability"}, default="density"
+        What the bin of a continuous super-parent adds to its components when
+        the continuous children are Gaussian. With ``"density"`` it is the
+        probability of the bin divided by its width, so that every component
+        is a density of all the attributes, and the predictions do not depend
+        on their units. The variances are smoothed with a fraction of the
+        variance of each attribute. With ``"probability"`` it is the
+        probability of the bin, as in HAODE and in the versions before 1.6.
+        The components are then densities of different attributes, and the
+        arithmetic mean gives them weights that depend on the units of the
+        data; the variances are smoothed with a fraction of the largest one.
+        It changes nothing without Gaussian children.
+
     Attributes
     ----------
     classes_ : ndarray of shape (n_classes,)
@@ -665,6 +694,7 @@ class WeightedAnDE(AnDE):
         "tol": [Interval(Real, 0, None, closed="left"), None],
         "modular": ["boolean"],
         "continuous_children": [StrOptions({"gaussian", "discretized"})],
+        "continuous_parents": [StrOptions({"density", "probability"})],
     }
 
     def __init__(
@@ -689,6 +719,7 @@ class WeightedAnDE(AnDE):
         tol=1e-6,
         modular=False,
         continuous_children="gaussian",
+        continuous_parents="density",
     ):
         super().__init__(
             n_dependence,
@@ -712,6 +743,7 @@ class WeightedAnDE(AnDE):
         self.tol = tol
         self.modular = modular
         self.continuous_children = continuous_children
+        self.continuous_parents = continuous_parents
 
     # Projected-gradient tolerance (None: that of ``tol``) and number of
     # corrections of L-BFGS-B

@@ -2,6 +2,16 @@
 
 All notable changes to scikit-bayes are listed here. The project follows [semantic versioning](https://semver.org/).
 
+## Unreleased
+
+### Changed
+
+- `AnDE` and `WeightedAnDE` with Gaussian children divide the probability of the bin of a continuous super-parent by its width. The other attributes of the component add densities, so without the division the weight of each component in the arithmetic mean depended on the units of the data. The predictions no longer depend on them, and change with respect to 1.5.1 when there are continuous attributes. `continuous_parents="probability"` keeps the model of HAODE and the predictions of 1.5.1.
+
+### Added
+
+- `continuous_parents`, `"density"` (the default) or `"probability"`, in `AnDE` and `WeightedAnDE`.
+
 ## 1.5.1 (2026-12-22)
 
 Fixes wrong results, most of them with missing values in the training data, and prediction takes less time and memory in most models. Two kinds of models fitted with 1.5.0 on data with missing values should be fitted again: `KDB` and `TAN` (and their weighted versions), and `WeightedAnDE` with modular factor weights. Outside the cases listed under Changed and Fixed the predictions are those of 1.5.0 (to rounding), and models pickled with 1.5.0 still load and predict.

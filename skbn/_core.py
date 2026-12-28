@@ -1083,6 +1083,7 @@ class _ChildEncodingMixin:
                 ll = -0.5 * (
                     diff**2 / self._pooled_var
                     + np.log(2.0 * np.pi * self._pooled_var)
+                    - 2.0 * getattr(self, "_log_unit", 0.0)
                 )
             uninf[:, types["gaussian"]] = np.nan_to_num(ll, nan=0.0, neginf=LOG_ZERO)
         kind, _, _, cards = self._layout()

@@ -218,12 +218,18 @@ def test_weighted_naive_bayes_matches_factor_weighted_ande(level, n_classes):
     # n_dependence=0: its factor weights in the geometric pool are the same
     # model, with the same weights in the same order. The two differ in the
     # Gaussian variances unless var_prior_weight=0: the component of AnDE
-    # without parents does not shrink them, MixedNB (and so KDB) does.
+    # without parents does not shrink them, MixedNB (and so KDB) does. With
+    # "probability" both add the same small term to them.
     X, y = _mixed_data(n_classes)
     params = dict(weight_level=level, l2_reg=0.5, var_prior_weight=0.0, **TYPES)
     kdb = WeightedKDB(k=0, max_iter=30, **params).fit(X, y)
     ande = WeightedAnDE(
-        n_dependence=0, weight_scope="factor", mean="geometric", max_iter=30, **params
+        n_dependence=0,
+        weight_scope="factor",
+        mean="geometric",
+        max_iter=30,
+        continuous_parents="probability",
+        **params,
     ).fit(X, y)
     assert kdb.n_weights_ == ande.n_weights_
 
