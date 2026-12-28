@@ -12,10 +12,14 @@ counts and the log-likelihoods of :class:`~skbn.MixedNB`.
 import numba as nb
 import numpy as np
 
-from ._runtime import _gaussian_ll, _gaussian_ll_inverse
+from ._runtime import (
+    _OPTIONS,
+    _gaussian_ll,
+    _gaussian_ll_inverse,
+)
 
 
-@nb.njit(cache=True)
+@nb.njit(**_OPTIONS)
 def _column_ranges(X, columns):
     """Smallest and largest value of every column in ``columns`` of an
     integer ``X``."""
@@ -32,7 +36,7 @@ def _column_ranges(X, columns):
     return lo, hi
 
 
-@nb.njit(cache=True)
+@nb.njit(**_OPTIONS)
 def _column_profiles(X, columns):
     """For every column in ``columns``: its smallest and largest non-missing
     value (as floats), whether all its non-missing values are integers, how
@@ -69,7 +73,7 @@ def _column_profiles(X, columns):
     return lo, hi, whole, distinct, has_nan
 
 
-@nb.njit(cache=True, error_model="numpy")
+@nb.njit(**_OPTIONS)
 def _class_moments(X, y, n_classes, sw):
     """Mean and variance of every column of ``X`` within each class, each of
     shape (n_classes, n_features), and the per-(class, feature) valid weight
@@ -114,7 +118,7 @@ def _class_moments(X, y, n_classes, sw):
     return count, mean, var
 
 
-@nb.njit(cache=True)
+@nb.njit(**_OPTIONS)
 def _integer_codes(X, columns, lo, table_off):
     """Rank of every value of the columns ``columns``, which hold integers
     (in an integer or a floating ``X``), among the distinct values of its
@@ -140,7 +144,7 @@ def _integer_codes(X, columns, lo, table_off):
     return codes, table
 
 
-@nb.njit(cache=True)
+@nb.njit(**_OPTIONS)
 def _table_codes(X, columns, lo, table, table_off):
     """Code of every value of the columns ``columns`` in the tables of
     :func:`_integer_codes` (``lo`` as floats), and a mask of the values that
@@ -165,7 +169,7 @@ def _table_codes(X, columns, lo, table, table_off):
     return codes, unseen
 
 
-@nb.njit(cache=True)
+@nb.njit(**_OPTIONS)
 def _categorical_counts(X, y, offsets, cards, size, sw):
     """Weighted count of every (feature, class, value) cell of a categorical
     Naive Bayes: feature ``j`` owns ``offsets[j] + y * cards[j] + v``.
@@ -183,7 +187,7 @@ def _categorical_counts(X, y, offsets, cards, size, sw):
     return flat
 
 
-@nb.njit(cache=True, error_model="numpy")
+@nb.njit(**_OPTIONS)
 def _naive_bayes_scores(codes, voff, log_prob, xg, mean, var, logn, scores):
     """Add to ``scores``, shape (n, n_classes), the log-likelihoods that
     :func:`_naive_bayes_terms` gives apart. ``log_prob`` comes transposed,
@@ -209,7 +213,7 @@ def _naive_bayes_scores(codes, voff, log_prob, xg, mean, var, logn, scores):
                     total[c] += terms[k]
 
 
-@nb.njit(cache=True, error_model="numpy")
+@nb.njit(**_OPTIONS)
 def _naive_bayes_terms(
     codes, voff, log_prob, columns, xg, mean, var, logn, gauss_columns, terms
 ):

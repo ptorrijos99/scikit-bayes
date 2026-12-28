@@ -80,7 +80,10 @@ def fit_joint_counts(codes, y, cards, order, alpha, n_classes, backoff, voff, n_
     if needed > max(_SMALL_COUNTS, _count_budget(n, n_attrs, n_attrs)):
         if order == 2:
             return None
-        counts = np.concatenate([np.bincount(c * n_classes + y) for c in codes_t])
+        # The codes have 16 bits
+        counts = np.concatenate(
+            [np.bincount(c.astype(np.int64) * n_classes + y) for c in codes_t]
+        )
         if needed > _state_bytes(counts, int(first[-1]), n_attrs):
             return None
     triple, triple_off = np.zeros(0, dtype=np.uint16), np.zeros(1, dtype=np.int64)

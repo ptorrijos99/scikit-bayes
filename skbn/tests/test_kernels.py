@@ -3,12 +3,16 @@
 # Authors: scikit-bayes developers
 # SPDX-License-Identifier: BSD-3-Clause
 
+import importlib
+import pkgutil
+
 import numba as nb
 import numpy as np
 import pytest
 from numpy.testing import assert_allclose
 from scipy.special import logsumexp
 
+import skbn._kernels
 from skbn._kernels import (
     _Kernel,
     _log_softmax,
@@ -171,3 +175,18 @@ def test_gaussian_moments_of_every_state(weighted, missing):
             assert_allclose(mean[s, g], mu, rtol=1e-12)
             expected = np.average((X[rows, g] - mu) ** 2, weights=w[rows])
             assert_allclose(var[s, g], expected, rtol=1e-12)
+
+
+def test_every_kernel_says_its_error_model():
+    # One that does not is cached with that of the first kernel that calls it,
+    # so whether it raises would depend on which model was used first
+    names = [m.name for m in pkgutil.iter_modules(skbn._kernels.__path__)]
+    n_kernels = 0
+    for name in names:
+        module = importlib.import_module(f"skbn._kernels.{name}")
+        for kernel in vars(module).values():
+            kernel = getattr(kernel, "_serial", kernel)
+            if hasattr(kernel, "targetoptions"):
+                assert kernel.targetoptions["error_model"] == "numpy", kernel
+                n_kernels += 1
+    assert n_kernels > 80

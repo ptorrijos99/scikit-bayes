@@ -380,13 +380,20 @@ class AnDE(_BaseAnDE):
         """
         check_is_fitted(self, attributes=["classes_", "ensemble_"])
         X = _validate_input(self, X, reset=False)
-        # Models pickled by a version before 1.6 have no such parameter
-        average = getattr(self, "average", "joint")
-        if average == "posterior" and self.mean == "arithmetic":
+        if self.average == "posterior" and self.mean == "arithmetic":
             return self._normalize(self._posterior_scores(X))
         if self._uses_joint_counts():
+            if self.mean != "arithmetic":
+                raise ValueError("Fit the model again after changing `mean`.")
             return self._normalize(self._joint_pooled_scores(X))
         return self._normalize(self._pooled_scores(X, self.mean == "geometric"))
+
+    def __setstate__(self, state):
+        super().__setstate__(state)
+        # What a model pickled by a version before 1.6, without them, was
+        former = {"average": "joint", "continuous_parents": "probability"}
+        for name in former.keys() & set(self._get_param_names()):
+            self.__dict__.setdefault(name, former[name])
 
     def _posterior_scores(self, X):
         """Logarithm of the sum of the posteriors of the components for a
@@ -543,7 +550,7 @@ class _CellsDesign(NamedTuple):
             intercept = None
             if len(cells.intercept):
                 shape = (len(rows), n_classes, 1)
-                intercept = np.broadcast_to(cells.intercept, shape)
+                intercept = np.broadcast_to(cells.intercept, shape).copy()
             return _Design(index, self.class_step, values, intercept, active)
         if len(rows) < len(mask):
             arrays = {

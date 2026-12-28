@@ -25,7 +25,12 @@ from typing import NamedTuple
 import numba as nb
 import numpy as np
 
-from ._runtime import _INTERNAL, _Kernel
+from ._runtime import (
+    _INLINE,
+    _INTERNAL,
+    _OPTIONS,
+    _Kernel,
+)
 
 # Training rows counted together, pair by pair, so that their codes stay in
 # cache
@@ -168,7 +173,7 @@ def count_joint_triples(codes_t, y, cards, first, triple_off, n_classes, triple)
                     triple[np.uintp(row + sample[i])] += 1
 
 
-@nb.njit(**_INTERNAL, error_model="numpy")
+@nb.njit(**_INTERNAL)
 def _state_constants(count, out, norm, n_children, log_hits, denominators):
     """In ``out``, for states with ``count`` training samples, the logarithm
     of the root ``P(y, x_p)``, ``log_hits[count] - norm``, minus those of the
@@ -180,7 +185,7 @@ def _state_constants(count, out, norm, n_children, log_hits, denominators):
             out[s] -= n_children[g] * denominators[g, count[s]]
 
 
-@nb.njit(cache=True, error_model="numpy")
+@nb.njit(**_OPTIONS)
 def joint_constants(
     order, single, pair, pair_off, cards, first, card_group, denominators, n, alpha
 ):
@@ -234,7 +239,7 @@ def joint_constants(
     return single_log, pair_log, seen_one, seen_two
 
 
-@nb.njit(cache=True, inline="always")
+@nb.njit(**_INLINE)
 def _smoothed_row(row, sample, n_attrs, n_classes, inverse, shift, out):
     """Smoothed counts of the first ``n_attrs`` attributes in a row, over the
     scale, in ``out[i, c]``, flat; ``sample[i]`` is the cell of the value of
@@ -247,13 +252,13 @@ def _smoothed_row(row, sample, n_attrs, n_classes, inverse, shift, out):
             t += np.uintp(1)
 
 
-@nb.njit(cache=True, inline="always")
+@nb.njit(**_INLINE)
 def _multiply(target, factors, size):
     for t in range(np.uintp(size)):
         target[t] *= factors[t]
 
 
-@nb.njit(cache=True, inline="always")
+@nb.njit(**_INLINE)
 def _multiply_columns(target, factors, n_rows, n_classes):
     """``target[c] *= prod_i factors[i, c]``, with ``factors`` flat."""
     if n_classes == 2:
@@ -268,7 +273,7 @@ def _multiply_columns(target, factors, n_rows, n_classes):
             target[c] *= factors[i * np.uintp(n_classes) + c]
 
 
-@nb.njit(cache=True, inline="always")
+@nb.njit(**_INLINE)
 def _take_logs(product, logs, lo, hi):
     """Move the products ``lo:hi`` of a sample to their logarithms."""
     for t in range(lo, hi):
@@ -276,7 +281,7 @@ def _take_logs(product, logs, lo, hi):
         product[t] = 1.0
 
 
-@nb.njit(cache=True, inline="always")
+@nb.njit(**_INLINE)
 def _multiply_own(product, logs, lo, factors, n_rows, n_classes, flush):
     """Multiply the ``n_rows`` children in ``factors`` into the component at
     ``lo``, taking logarithms every ``flush`` of them."""
@@ -291,7 +296,7 @@ def _multiply_own(product, logs, lo, factors, n_rows, n_classes, flush):
         _take_logs(product, logs, lo, lo + n_classes)
 
 
-@nb.njit(**_INTERNAL, error_model="numpy")
+@nb.njit(**_INTERNAL)
 def _pair_products(lo, codes, cells, tables, products, logs, factors):
     """Product of the numerators of the children of every component with one
     parent, for the samples of a block, in ``products[r]``, of shape
@@ -312,7 +317,7 @@ def _pair_products(lo, codes, cells, tables, products, logs, factors):
                 _take_logs(products[b], logs[b], 0, size)
 
 
-@nb.njit(**_INTERNAL, error_model="numpy")
+@nb.njit(**_INTERNAL)
 def _triple_products(lo, codes, cells, tables, products, logs, factors):
     """:func:`_pair_products` of the components with two parents, the pair
     ``j < k`` in the position ``k * (k - 1) // 2 + j``."""
@@ -347,7 +352,7 @@ def _triple_products(lo, codes, cells, tables, products, logs, factors):
                 _take_logs(products[b], logs[b], begin, (pk + k) * n_classes)
 
 
-@nb.njit(cache=True, inline="always")
+@nb.njit(**_INLINE)
 def _pair_count(i, vi, j, vj, c, tables):
     """``N(x_i = vi, x_j = vj, y = c)``."""
     if i > j:
@@ -357,7 +362,7 @@ def _pair_count(i, vi, j, vj, c, tables):
     return tables.pair[row + (tables.first[i] + vi) * n_classes + c]
 
 
-@nb.njit(cache=True, inline="always")
+@nb.njit(**_INLINE)
 def _triple_count(i, vi, j, vj, k, vk, c, tables):
     """``N(x_i = vi, x_j = vj, x_k = vk, y = c)``, with ``i < j``."""
     if k < j:
@@ -424,7 +429,7 @@ def _backoff_joint(codes, tables, out):
                 out[c] += tables.b_disc[c, tables.voff[tables.attrs[i]] + codes[i]]
 
 
-@nb.njit(cache=True, inline="always")
+@nb.njit(**_INLINE)
 def _add_exp(value, weight, c, peak, total):
     """Add ``weight * exp(value)`` to ``total[c] * exp(peak[c])``."""
     if value > peak[c]:
@@ -434,7 +439,7 @@ def _add_exp(value, weight, c, peak, total):
         total[c] += weight * np.exp(value - peak[c])
 
 
-@nb.njit(**_INTERNAL, error_model="numpy")
+@nb.njit(**_INTERNAL)
 def _add_component(a, b, codes, pcodes, punseen, weight, least, tables, peak, total):
     """Add a component, counted ``weight`` times, to the pool of a sample;
     returns ``weight``, or 0 when the values of its parents were seen fewer
@@ -453,7 +458,7 @@ def _add_component(a, b, codes, pcodes, punseen, weight, least, tables, peak, to
     return weight
 
 
-@nb.njit(**_INTERNAL, error_model="numpy")
+@nb.njit(**_INTERNAL)
 def _pool_one_by_one(codes, pcodes, punseen, n_const, order, least, tables, out):
     """Pooled score of a sample, a component at a time: the samples with a
     value never seen in training."""
@@ -481,7 +486,7 @@ def _pool_one_by_one(codes, pcodes, punseen, n_const, order, least, tables, out)
         out[c] = peak[c] + np.log(total[c]) - np.log(n_active)
 
 
-@nb.njit(cache=True, inline="always")
+@nb.njit(**_INLINE)
 def _component_cells(order, codes, tables, out):
     """Index among the values of ``single`` (one parent) or ``pair`` (two) of
     the parents of every component, for a sample."""
@@ -497,7 +502,7 @@ def _component_cells(order, codes, tables, out):
             m += 1
 
 
-@nb.njit(**_INTERNAL, error_model="numpy")
+@nb.njit(**_INTERNAL)
 def _add_products(freq, constants, cells, products, weight, least, total):
     """Add to ``total`` the joints of the components of a sample, whose
     parents have the values ``cells``, each counted ``weight`` times. Returns
@@ -514,7 +519,7 @@ def _add_products(freq, constants, cells, products, weight, least, total):
     return n_active
 
 
-@nb.njit(**_INTERNAL, error_model="numpy")
+@nb.njit(**_INTERNAL)
 def _add_log_products(
     freq, constants, cells, products, logs, weight, least, peak, total
 ):

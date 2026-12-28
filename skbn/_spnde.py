@@ -768,6 +768,9 @@ class _BaseAnDE(_LabelInputMixin, _ChildEncodingMixin, ClassifierMixin, BaseEsti
             with np.errstate(divide="ignore"):
                 root = np.log(count / count.sum())
             log_prior_unseen = np.full(n_groups, -np.inf)
+        # Finite with alpha = 0 too, as the estimates of the children: times a
+        # weight, an infinite one has no gradient
+        log_prior_unseen = np.maximum(log_prior_unseen, LOG_ZERO)
 
         # Discrete children: log((N(s, v) + alpha) / (N(s) + alpha * card))
         if use_fast:

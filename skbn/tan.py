@@ -117,7 +117,7 @@ class TAN(_BaseAugmentedNB):
         ``[0, n_features - 1]``. The choice does not change the learned
         (undirected) tree, only the direction of its edges, but the
         predictions depend on it: on the iris, wine and breast cancer data
-        the cross-validated log loss of the worst root is 40 to 75% higher
+        the cross-validated log loss of the worst root is 40 to 95% higher
         than that of the best one.
 
     n_bins : int, default=5

@@ -23,6 +23,7 @@ from skbn import (
     WeightedNB,
     WeightedTAN,
 )
+from skbn._core import _AttributeEncoder
 
 pytestmark = pytest.mark.filterwarnings("ignore::sklearn.exceptions.ConvergenceWarning")
 
@@ -267,3 +268,15 @@ def test_kmeans_bins_with_few_observed_values(model):
     model = clone(model).set_params(strategy="kmeans", gaussian_features=[0, 1])
     proba = model.fit(X, y).predict_proba(X)
     assert_allclose(proba.sum(axis=1), 1.0)
+
+
+def test_missing_values_keep_the_type_of_the_codes():
+    # Another type would compile the kernels again
+    X = np.random.default_rng(0).integers(0, 4, (60, 4)).astype(float)
+    X_missing = X.copy()
+    X_missing[::7, 1] = np.nan
+    y = (X[:, 0] > 1).astype(int)
+    for data in (X, X_missing):
+        codes = _AttributeEncoder(5, "quantile").fit_transform(data, y, dtype=None)
+        assert codes.dtype == np.int16
+        assert (codes[np.isnan(data)] == -1).all()

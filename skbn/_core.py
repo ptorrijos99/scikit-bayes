@@ -660,6 +660,16 @@ def _weighted_quantile_cuts(x, sw, n_bins):
     return edges[1:-1] if len(edges) > 2 else np.empty(0, dtype=float)
 
 
+def _scale_exponent(values):
+    """Power of two that takes the range of ``values`` to about a million. The
+    cut-points at 1e-8 or less from one another are merged, so without it the
+    bins of an attribute in very large units would depend on the units. The
+    product by a power of two is exact, and the cut-points do not change."""
+    with np.errstate(over="ignore"):
+        spread = np.ptp(values.astype(np.float64))
+    return 21 - int(np.frexp(spread)[1]) if np.isfinite(spread) else 0
+
+
 def _fit_bins(col, y_idx, n_classes, n_bins, strategy, sample_weight=None):
     """Bins of the continuous column ``col`` (2-D, one column): the cut-points
     of Fayyad and Irani when ``strategy`` is ``"mdlp"`` (``n_bins`` is then
@@ -689,7 +699,10 @@ def _fit_bins(col, y_idx, n_classes, n_bins, strategy, sample_weight=None):
             return _Cuts(_mdlp_cuts(x_val, y_valid, n_classes))
         return _Cuts(_mdlp_cuts(x_val, y_valid, n_classes, sample_weight=sw_valid))
     if strategy == "quantile" and sw_valid is not None:
-        return _Cuts(_weighted_quantile_cuts(col_valid.ravel(), sw_valid, n_bins))
+        exponent = _scale_exponent(col_valid)
+        scaled = np.ldexp(col_valid.ravel(), exponent)
+        cuts = _weighted_quantile_cuts(scaled, sw_valid, n_bins)
+        return _Cuts(np.ldexp(cuts, -exponent))
     kwargs = {"subsample": None}
     # quantile_method was added in scikit-learn 1.7
     if strategy == "quantile" and parse_version(
@@ -699,6 +712,7 @@ def _fit_bins(col, y_idx, n_classes, n_bins, strategy, sample_weight=None):
     if strategy == "kmeans":
         # KMeans does not take more clusters than samples
         n_bins = min(n_bins, len(col_valid))
+    exponent = _scale_exponent(col_valid)
     bins = KBinsDiscretizer(
         n_bins=n_bins, encode="ordinal", strategy=strategy, **kwargs
     )
@@ -709,7 +723,9 @@ def _fit_bins(col, y_idx, n_classes, n_bins, strategy, sample_weight=None):
         # Repeated values leave fewer bins than asked for, which the callers
         # account for
         warnings.filterwarnings("ignore", message="Bins whose width are too small")
-        return bins.fit(col_valid, **fit_kwargs)
+        bins.fit(np.ldexp(col_valid, exponent), **fit_kwargs)
+    bins.bin_edges_[0] = np.ldexp(bins.bin_edges_[0], -exponent)
+    return bins
 
 
 def _transform_bins(enc, col_1d):
@@ -843,9 +859,9 @@ class _AttributeEncoder:
 
     def fit_transform(self, X, y_idx, known=None, dtype=np.int64, sample_weight=None):
         """Fit the encoders and return the codes of ``X``, of type ``dtype``
-        (with None, 16 bits when every attribute fits in them and there are no
-        missing values, else 32). Missing values get code ``-1``. ``y_idx``
-        holds the class indices, which only the ``"mdlp"`` strategy looks at.
+        (with None, 16 bits when every attribute fits in them, else 32).
+        Missing values get code ``-1``. ``y_idx`` holds the class indices,
+        which only the ``"mdlp"`` strategy looks at.
         ``known`` optionally gives ``(columns, categories, codes)``, the output
         of :func:`_discrete_codes` for some discrete columns, reused as is."""
         known_columns = {}
@@ -853,7 +869,6 @@ class _AttributeEncoder:
             known_columns = {int(c): k for k, c in enumerate(known[0])}
         declared_gaussian = {int(i) for i in self.gaussian_features or []}
         declared_discrete = {int(i) for i in self.discrete_features or []}
-        has_nan = _has_missing(X)
         # The encoders whose number of codes is only known once fitted come
         # first, since that number decides the type of the codes
         self.encoders_ = [None] * X.shape[1]
@@ -897,7 +912,9 @@ class _AttributeEncoder:
                     if enc is not None
                 ]
             )
-            dtype = np.int32 if (has_nan or widest > 1 << 16) else np.uint16
+            # The same with and without missing values, of code -1, because the
+            # kernels are compiled for every type
+            dtype = np.int32 if widest > 1 << 15 else np.int16
 
         codes = np.zeros(X.shape, dtype=dtype)
         for i, enc in enumerate(self.encoders_):
@@ -1151,7 +1168,8 @@ def _fit_weights(
     n_iter : int
         Number of L-BFGS-B iterations.
     converged : bool
-        False when the optimiser stopped at its iteration or evaluation limit.
+        False when the optimiser stopped at its iteration or evaluation limit,
+        or at an objective that is not finite.
     """
 
     def objective(theta):
@@ -1179,7 +1197,7 @@ def _fit_weights(
             bounds=bounds,
             options=options,
         )
-    return res.x, res.nit, res.status != 1
+    return res.x, res.nit, res.status != 1 and np.isfinite(res.fun)
 
 
 def _pad_last(theta, n_extra):

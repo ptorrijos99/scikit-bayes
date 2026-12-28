@@ -16,7 +16,15 @@ from typing import NamedTuple
 import numba as nb
 import numpy as np
 
-from ._runtime import DISCRETE, GAUSSIAN, _clamp, _gaussian_ll, _Kernel
+from ._runtime import (
+    _INLINE,
+    _OPTIONS,
+    DISCRETE,
+    GAUSSIAN,
+    _clamp,
+    _gaussian_ll,
+    _Kernel,
+)
 from ._states import _DENSE_CELLS_PER_ROW, _augmented_keys, _state_index
 
 
@@ -50,7 +58,7 @@ class TrainingChildren(NamedTuple):
     class_epsilon: np.ndarray
 
 
-@nb.njit(cache=True, inline="always")
+@nb.njit(**_INLINE)
 def _gaussian_without(x, w, weight, mean, var, epsilon, nu, g, children):
     """Log-density of ``x`` under the Gaussian of a state, or of a class, with
     that ``weight``, ``mean`` and (biased) ``var``, after removing from it the
@@ -70,7 +78,7 @@ def _gaussian_without(x, w, weight, mean, var, epsilon, nu, g, children):
     return _gaussian_ll(x, mu, rest, norm)
 
 
-@nb.njit(cache=True)
+@nb.njit(**_OPTIONS)
 def _cells(index, column, card, n_states):
     """Cell of the value of a child and the state of every training row, -1
     when either is missing, and the number of cells: that of the states times
@@ -86,7 +94,7 @@ def _cells(index, column, card, n_states):
     return cell, size
 
 
-@nb.njit(cache=True)
+@nb.njit(**_OPTIONS)
 def _add_discrete_child(
     value, y, index, empty, w, hits, column, j, n_states, alpha, backoff, children
 ):
@@ -121,7 +129,7 @@ def _add_discrete_child(
         value[r] += _clamp(ll)
 
 
-@nb.njit(cache=True)
+@nb.njit(**_OPTIONS)
 def _add_gaussian_child(
     value, y, index, empty, w, xg, g, n_states, backoff, nu, epsilon, children
 ):

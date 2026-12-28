@@ -89,7 +89,7 @@ def test_code_width_follows_the_number_of_intervals(striped_data, monkeypatch):
     # The number of intervals is only known after the cuts are found
     X, y = striped_data
     encoder = _AttributeEncoder(n_bins=5, strategy="mdlp")
-    assert encoder.fit_transform(X, y, dtype=None).dtype == np.uint16
+    assert encoder.fit_transform(X, y, dtype=None).dtype == np.int16
     monkeypatch.setattr(
         core_module, "_mdlp_cuts", lambda x, y, n_classes: np.arange(1.0, 70000.0)
     )

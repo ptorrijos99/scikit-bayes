@@ -17,6 +17,7 @@ import numpy as np
 
 from ._runtime import (
     _BLOCK_ROWS,
+    _INLINE,
     _INTERNAL,
     DISCRETE,
     GAUSSIAN,
@@ -59,7 +60,7 @@ def index_states(y, pcodes_t, parents, strides, n_combos, n_classes, max_light):
     return sizes
 
 
-@nb.njit(**_INTERNAL, error_model="numpy")
+@nb.njit(**_INTERNAL)
 def _gaussian_moments(index, xg, sw, mean, var, gcount, n_states):
     """Fill the mean and the (biased) variance of every Gaussian attribute in
     every state, and the sum of the weights ``sw`` (empty when unweighted) of
@@ -358,7 +359,7 @@ def dense_estimates(dense, log_hits, log_total, group_of):
             row[c] = _clamp(log_hits[int(row[c])] - total[group_of[c]])
 
 
-@nb.njit(**_INTERNAL, error_model="numpy")
+@nb.njit(**_INTERNAL)
 def _backoff_log_likelihood(r, c, j, inputs, tables):
     """``log P(x_rj | c)`` of the class-level Naive Bayes, clamped as
     ``np.nan_to_num`` (the discrete tables are clamped when they are built),
@@ -377,7 +378,7 @@ def _backoff_log_likelihood(r, c, j, inputs, tables):
     return 0.0
 
 
-@nb.njit(cache=True, inline="always")
+@nb.njit(**_INLINE)
 def _count_hits(s, count, loff, rows, tcodes, sample, hits):
     """Number of training rows of the light state ``s`` that share the value
     of ``sample`` in every column of ``tcodes``. The rows are read whole, one
@@ -580,7 +581,7 @@ def _find_states(lo, m, inputs, tables, skip, min_count, act, states):
                 states[i, c] = _find(state_keys, s_lo, s_hi, c * n_combos + key)
 
 
-@nb.njit(cache=True, inline="always")
+@nb.njit(**_INLINE)
 def _sum_children(total, values, index, before, parents, m):
     """``total`` plus ``values[index[k]]`` of the children ``k`` of a sample
     that are not super-parents (sorted) of component ``m``, in order, given
@@ -637,7 +638,7 @@ def _add_discrete(m, tables, block, wanted, states, totals):
             )
 
 
-@nb.njit(**_INTERNAL, error_model="numpy")
+@nb.njit(**_INTERNAL)
 def _add_gaussian(lo, m, xg, tables, block, wanted, states, totals):
     """Add to ``totals`` the Gaussian children of every sample in ``wanted``
     and class whose state was seen: the densities of every Gaussian
@@ -699,7 +700,7 @@ def _add_unseen(r, c, m, inputs, tables, backoff, factors):
     return total
 
 
-@nb.njit(cache=True, inline="always")
+@nb.njit(**_INLINE)
 def _parent_density(r, m, inputs, tables):
     """What turns the probability of the bins of the super-parents of
     component ``m`` that hold sample ``r`` into a density, in logarithms."""

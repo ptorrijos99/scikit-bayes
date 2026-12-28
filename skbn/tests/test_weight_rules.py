@@ -6,11 +6,13 @@ definitions, and the mean of the posteriors of the components."""
 
 import copy
 import pickle
+import warnings
 
 import numpy as np
 import pytest
 from numpy.testing import assert_allclose, assert_array_equal
 from scipy.special import logsumexp
+from sklearn.datasets import load_iris
 
 import skbn._spnde
 import skbn.weight_rules
@@ -385,3 +387,14 @@ def test_models_pickled_without_the_average():
     expected = clf.predict_proba(X)
     del clf.average
     assert_array_equal(pickle.loads(pickle.dumps(clf)).predict_proba(X), expected)
+
+
+@pytest.mark.parametrize("rule", ["map", "mutual_info", "kl", "compression"])
+def test_a_class_without_weight_is_left_out(rule):
+    X, y = load_iris(return_X_y=True)
+    weight = (y < 2).astype(float)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", RuntimeWarning)
+        model = RuleWeightedAnDE(rule=rule).fit(X, y, sample_weight=weight)
+    weights = model.learned_weights_
+    assert np.isfinite(weights).all() and weights.max() > 0

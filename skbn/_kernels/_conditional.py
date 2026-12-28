@@ -15,6 +15,7 @@ import numpy as np
 
 from ._runtime import (
     _BLOCK_ROWS,
+    _OPTIONS,
     DISCRETE,
     GAUSSIAN,
     _find,
@@ -31,7 +32,7 @@ from ._states import (
 )
 
 
-@nb.njit(cache=True)
+@nb.njit(**_OPTIONS)
 def _sparse_pair_cmi(base, card, x, size, n_c, marg, off_i, ci, off_j):
     """``n * I(A_i; A_j | C)`` of a pair whose (c, a, b) table has ``size``
     cells, too many to count densely: the cells ``base[r] * card + x[r]`` of
@@ -56,7 +57,7 @@ def _sparse_pair_cmi(base, card, x, size, n_c, marg, off_i, ci, off_j):
     return total
 
 
-@nb.njit(cache=True)
+@nb.njit(**_OPTIONS)
 def _weighted_pair_cmi(xi, xj, y, ci, cj, n_classes, sw, max_cells):
     """Empirical ``I(A_i; A_j | C)`` for one pair with sample weights and/or
     missing values (negative codes), computed over jointly observed rows."""
@@ -198,7 +199,7 @@ def conditional_mutual_info(codes_t, y, cards, n_classes, sw):
     return cmi
 
 
-@nb.njit(cache=True)
+@nb.njit(**_OPTIONS)
 def _factor_keys(y, pcodes_t, parents, strides, n_combos, codes, xg, j, kind_j, g_j):
     """Augmented state keys of the factor with child ``j``, ``-1`` for the rows
     where a parent or the child is missing. A factor with fewer parents than

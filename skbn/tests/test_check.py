@@ -3,6 +3,7 @@
 # Authors: scikit-bayes developers
 # SPDX-License-Identifier: BSD-3-Clause
 
+import numba as nb
 import numpy as np
 
 import skbn
@@ -58,3 +59,39 @@ def test_check_reports_a_wrong_result(capsys, monkeypatch):
     assert "FAILED: probabilities are not finite" in out
     assert "1 check(s) failed: TAN()." in out
     assert out.count("  ok") == len(models(None)) + 1
+
+
+def test_check_groups_name_its_models():
+    grouped = [name for group in _check._GROUPS for name in group]
+    models = _check._models(None)
+    assert sorted(grouped) == sorted(models)
+    assert set(_check._LARGE + _check._WIDE) <= set(models)
+
+
+class _Compiles:
+    """A model that compiles a kernel that is not cached on every fit."""
+
+    fits = 0
+
+    def fit(self, X, y):
+        self.fits += 1
+        self.value = nb.njit(lambda x: x + 1)(1)
+        return self
+
+    def predict_proba(self, X):
+        return np.full((len(X), 1), self.value)
+
+
+def test_check_notices_what_is_not_compiled():
+    X, y = np.zeros((4, 2)), np.zeros(4)
+    model = _Compiles()
+    assert not _check._are_compiled({"model": model}, X, y)
+    assert not hasattr(model, "value")  # Stopped before the compilation
+    assert _check._are_compiled({"other": skbn.MDLPDiscretizer()}, X, y)
+    assert model.fit(X, y).value == 2  # The compiler still works
+
+
+def test_check_compiles_in_processes():
+    X, y = np.arange(40).reshape(20, 2) % 3.0, np.arange(20) % 2
+    models = {"AnJE()": skbn.AnJE(), "other": skbn.AnJE(), "broken": None}
+    assert 1 <= _check._compile_in_parallel(models, X, y) <= len(_check._GROUPS) + 2

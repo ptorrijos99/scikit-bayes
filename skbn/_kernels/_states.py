@@ -15,12 +15,14 @@ from typing import NamedTuple
 import numba as nb
 import numpy as np
 
+from ._runtime import _INLINE, _OPTIONS
+
 # Augmented-state grids up to this many cells per training row are indexed
 # with a dense array; larger ones are sorted.
 _DENSE_CELLS_PER_ROW = 4
 
 
-@nb.njit(cache=True)
+@nb.njit(**_OPTIONS)
 def _augmented_keys(y, pcodes_t, parents, strides, n_combos):
     """Key ``y * n_combos + parent_key`` of every training row, from the
     parent codes transposed, shape (n_features, n): the parent columns are
@@ -44,7 +46,7 @@ def _augmented_keys(y, pcodes_t, parents, strides, n_combos):
     return keys
 
 
-@nb.njit(cache=True)
+@nb.njit(**_OPTIONS)
 def _state_index(keys, n_grid):
     """Sorted distinct non-negative values of ``keys`` (in ``[0, n_grid)``)
     and the position of every key among them (``-1`` for negative keys)."""
@@ -107,7 +109,7 @@ def _state_index(keys, n_grid):
     return states[:n_states].copy(), index
 
 
-@nb.njit(cache=True)
+@nb.njit(**_OPTIONS)
 def _value_cells(index, codes, j, card, n_states):
     """Cells ``index[r] * card + codes[r, j]`` (local state, value of
     attribute ``j``) of the valid training rows, sorted and distinct, and the
@@ -127,7 +129,7 @@ def _value_cells(index, codes, j, card, n_states):
 _SMALL_TABLE = 1024
 
 
-@nb.njit(cache=True, inline="always")
+@nb.njit(**_INLINE)
 def _histogram(base, card, x, counts, size):
     """``counts[base[r] * card + x[r]] += 1`` over every sample ``r``, in the
     first ``size`` entries of ``counts``. The cells are counted in an array

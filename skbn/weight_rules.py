@@ -12,7 +12,7 @@ with any type of attribute.
 # SPDX-License-Identifier: BSD-3-Clause
 
 import numpy as np
-from scipy.special import log_softmax
+from scipy.special import log_softmax, xlogy
 from sklearn.base import _fit_context
 from sklearn.utils._param_validation import StrOptions
 from sklearn.utils.validation import column_or_1d
@@ -69,8 +69,10 @@ class RuleWeightedAnDE(WeightedAnDE):
     ==============  ===================  =================
 
     MAPLMG and MAPLMD come from [1]_, WAODE from [2]_, AVWAODE-KL from [3]_ and
-    COMP-AODE from [4]_. The estimates are smoothed as in :class:`AnDE`, which
-    is not always the smoothing of the original.
+    COMP-AODE from [4]_. The estimates are smoothed as in :class:`AnDE`. MAPLMG
+    and MAPLMD smooth theirs in the same way with ``alpha=1``. The others use a
+    weaker smoothing, so on small samples the predictions can differ from those
+    of the original programs.
     Every other combination of the options is also a model.
 
     The rules are
@@ -415,7 +417,7 @@ class RuleWeightedAnDE(WeightedAnDE):
             gain = np.where(active, np.nan_to_num(gain, nan=0.0), 0.0)
             code += gain.sum(axis=0) if sw is None else sw[rows] @ gain
         prior = self.class_count_ / self.class_count_.sum()
-        null = (self.class_count_ * np.log(prior)).sum() + np.log(_NULL_WEIGHT)
+        null = xlogy(self.class_count_, prior).sum() + np.log(_NULL_WEIGHT)
         return np.maximum(1 - code / null, 0)
 
     def _map_weights(self, X, y, sw):

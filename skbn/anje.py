@@ -1470,7 +1470,7 @@ class GaussianALR(WeightedAnDE):
         intercept."""
         design, nb_jll = super()._design(X)
         self._scale_factors(design.values)
-        intercept = np.broadcast_to(
-            self._class_intercept(), (len(X), *self._class_intercept().shape)
-        )
+        # A copy, with the layout of every other intercept: the kernels would be
+        # compiled again for a view
+        intercept = np.tile(self._class_intercept(), (len(X), 1, 1))
         return design._replace(intercept=intercept), nb_jll

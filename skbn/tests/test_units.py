@@ -9,7 +9,7 @@ import pytest
 from numpy.testing import assert_allclose, assert_array_equal
 from scipy.special import logsumexp
 from scipy.stats import norm
-from sklearn.datasets import load_breast_cancer
+from sklearn.datasets import load_breast_cancer, load_iris
 
 from skbn import AnDE, GaussianALR, WeightedAnDE
 
@@ -181,3 +181,16 @@ def test_density_improves_the_log_loss_on_breast_cancer():
 
 def test_gaussian_alr_has_no_such_parameter():
     assert "continuous_parents" not in GaussianALR().get_params()
+
+
+@pytest.mark.parametrize("strategy", ["quantile", "kmeans", "uniform", "mdlp"])
+@pytest.mark.parametrize("weighted", [False, True])
+@pytest.mark.parametrize("scale", [1e-30, 1e-9, 1e12])
+def test_the_bins_do_not_depend_on_very_large_units(strategy, weighted, scale):
+    X, y = load_iris(return_X_y=True)
+    weight = np.linspace(0.5, 1.5, len(y)) if weighted else None
+    model = AnDE(strategy=strategy)
+    expected = model.fit(X, y, sample_weight=weight).predict_proba(X)
+    X_units = X * [scale, 1, scale, 1]
+    proba = model.fit(X_units, y, sample_weight=weight).predict_proba(X_units)
+    assert_allclose(proba, expected, atol=1e-9)

@@ -8,10 +8,13 @@ import platform
 
 import numpy as np
 import pytest
+from numpy.testing import assert_allclose
 from scipy.sparse import csr_matrix
 from scipy.special import logsumexp
 from sklearn.base import clone
+from sklearn.datasets import load_iris
 from sklearn.exceptions import ConvergenceWarning
+from sklearn.metrics import log_loss
 
 from skbn import AnDE, GaussianALR, GaussianAnJE, MixedNB, WeightedAnDE
 from skbn._core import _n_pieces
@@ -606,3 +609,56 @@ def test_threads_give_the_same_weights(mean, modular):
     design, _ = serial._design(X)
     assert _n_pieces(4000, design.index.size * 3, serial.n_weights_) > 1
     np.testing.assert_array_equal(threaded.learned_weights_, serial.learned_weights_)
+
+
+@pytest.mark.parametrize(
+    "params",
+    [
+        {"weight_scope": "factor"},
+        {"weight_scope": "factor", "average": "posterior"},
+        {"weight_scope": "factor", "mean": "geometric"},
+        {"weight_scope": "component", "mean": "geometric"},
+    ],
+)
+def test_weights_are_learned_without_smoothing(params):
+    # A class that a parent value lacks has probability 0 with alpha = 0
+    X, y = load_iris(return_X_y=True)
+    model = WeightedAnDE(alpha=0, weight_level=3, **params).fit(X, y)
+    near = WeightedAnDE(alpha=1e-10, weight_level=3, **params).fit(X, y)
+    assert model.n_iter_ > 0
+    start = log_loss(y, AnDE(alpha=0, mean=model.mean).fit(X, y).predict_proba(X))
+    learned = log_loss(y, model.predict_proba(X))
+    assert learned < start
+    assert abs(learned - log_loss(y, near.predict_proba(X))) < 0.01
+
+
+def test_mean_changed_after_fit_asks_for_a_fit():
+    X = np.random.default_rng(0).integers(0, 3, (60, 4))
+    y = X[:, 0] % 2
+    model = AnDE().fit(X, y).set_params(mean="geometric")
+    with pytest.raises(ValueError, match="Fit the model again"):
+        model.predict_proba(X)
+    model.fit(X, y).predict_proba(X)
+
+
+@pytest.mark.parametrize("model", [AnDE(), WeightedAnDE(max_iter=5)])
+def test_models_pickled_before_1_6_can_be_cloned(model):
+    X, y = load_iris(return_X_y=True)
+    model = clone(model).set_params(continuous_parents="probability").fit(X, y)
+    expected = model.predict_proba(X)
+    state = model.__getstate__().copy()
+    del state["average"], state["continuous_parents"]
+    old = type(model).__new__(type(model))
+    old.__setstate__(state)
+    assert_allclose(old.predict_proba(X), expected, rtol=0, atol=0)
+    again = clone(old)
+    assert (again.average, again.continuous_parents) == ("joint", "probability")
+
+
+def test_codes_of_many_values_do_not_overflow():
+    # The product of a code of 16 bits and the number of classes needs more
+    rng = np.random.default_rng(0)
+    X = np.column_stack([rng.permutation(30000), rng.integers(0, 3, (30000, 2))])
+    y = (X[:, 1] + rng.integers(0, 2, 30000)) % 3
+    model = AnDE(categorical_features=[0, 1, 2]).fit(X, y)
+    assert model.score(X, y) > 0.4

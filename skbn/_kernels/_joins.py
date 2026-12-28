@@ -17,10 +17,16 @@ large for it (``row_of_cell`` is empty), from a binary search in
 import numba as nb
 import numpy as np
 
-from ._runtime import _BLOCK_ROWS, _find, _Kernel
+from ._runtime import (
+    _BLOCK_ROWS,
+    _INLINE,
+    _OPTIONS,
+    _find,
+    _Kernel,
+)
 
 
-@nb.njit(cache=True, inline="always")
+@nb.njit(**_INLINE)
 def _join_key(codes_t, r, j, joins, strides, join_off):
     key = join_off[j]
     for q in range(joins.shape[1]):
@@ -31,7 +37,7 @@ def _join_key(codes_t, r, j, joins, strides, join_off):
     return key
 
 
-@nb.njit(cache=True, inline="always")
+@nb.njit(**_INLINE)
 def _join_row(key, j, row_of_cell, cell_keys):
     if row_of_cell.shape[0]:
         return row_of_cell[key]
@@ -139,7 +145,7 @@ def join_counts(
     return counts, join_class
 
 
-@nb.njit(cache=True, inline="always")
+@nb.njit(**_INLINE)
 def _block_rows(
     lo, hi, j0, j1, codes_t, joins, strides, join_off, row_of_cell, cell_keys, rows
 ):
@@ -161,7 +167,7 @@ def _block_rows(
                 keys[i] = _join_row(keys[i], j, row_of_cell, cell_keys)
 
 
-@nb.njit(cache=True, inline="always")
+@nb.njit(**_INLINE)
 def _block_scores(rows, off, m, table):
     """Scores ``sum_rows table[row]`` of ``m`` samples whose rows are
     ``rows[:, off:off + m]``."""
@@ -178,7 +184,7 @@ def _block_scores(rows, off, m, table):
     return scores
 
 
-@nb.njit(cache=True)
+@nb.njit(**_OPTIONS)
 def _block_size(n_joins):
     """Samples per block of :func:`_block_rows`, so that its buffer of
     ``n_joins`` rows per sample stays within about four million entries (32 MB)."""
@@ -260,7 +266,7 @@ def join_scores(codes_t, joins, strides, join_off, row_of_cell, cell_keys, table
     return scores
 
 
-@nb.njit(cache=True)
+@nb.njit(**_OPTIONS)
 def _binary_scores(rows, start, k, table, sums):
     """Two-class scores ``table[0] + sum_j table[rows[i, j]]`` of the ``k <= 4``
     samples ``start:start + k`` into ``sums``, each summed in join order."""
@@ -292,7 +298,7 @@ def _binary_scores(rows, start, k, table, sums):
         sums[i, 0], sums[i, 1] = s0, s1
 
 
-@nb.njit(cache=True)
+@nb.njit(**_OPTIONS)
 def _binary_residuals(s0, s1, y, w):
     """Softmax residuals ``w * (P(c | x) - [c == y])`` of the two scores of a
     sample, and its weighted log-loss."""
@@ -308,7 +314,7 @@ def _binary_residuals(s0, s1, y, w):
     return r0 * w, r1 * w, loss
 
 
-@nb.njit(cache=True)
+@nb.njit(**_OPTIONS)
 def _softmax_residuals(scores, y, w):
     """:func:`_binary_residuals` of any number of classes, in place; returns
     the log-loss."""

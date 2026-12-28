@@ -24,7 +24,14 @@ from typing import NamedTuple
 import numba as nb
 import numpy as np
 
-from ._runtime import _INTERNAL, _find, _gaussian_ll, _Kernel
+from ._runtime import (
+    _INLINE,
+    _INTERNAL,
+    _OPTIONS,
+    _find,
+    _gaussian_ll,
+    _Kernel,
+)
 from ._spnde import _find_states
 from ._states import _state_index
 from ._weighted import _pairwise_sum, _pool_derivative
@@ -97,7 +104,7 @@ class FactorCells(NamedTuple):
     intercept: np.ndarray
 
 
-@nb.njit(cache=True, inline="always")
+@nb.njit(**_INLINE)
 def _block_cells(first, m, rows, n_rows, n_terms, cells, keys, ids):
     """The cells, in ``ids[t, a]``, of the first ``n_terms`` factors of the
     samples ``first + rows[:n_rows]`` in component ``m``."""
@@ -124,7 +131,7 @@ def _block_cells(first, m, rows, n_rows, n_terms, cells, keys, ids):
                 ids[t, a] = offset + keys[a] * card + code if code >= 0 else empty
 
 
-@nb.njit(cache=True)
+@nb.njit(**_OPTIONS)
 def _distinct_cells(keys, code, card, grid, out):
     """Write in ``out`` the sorted distinct cells ``keys * card + code``, in
     ``[0, grid)``, of the samples without a negative key or code, and return how
@@ -288,7 +295,7 @@ def store_cells(first, factors, active, cells, inputs, tables, min_count, backof
                     cells.value[k, c] = factors[rows[a], c, m, cells.term[m, t]]
 
 
-@nb.njit(cache=True, inline="always")
+@nb.njit(**_INLINE)
 def _dot(a, b):
     """Dot product with four partial sums, which do not wait on each other."""
     n = np.uintp(a.shape[0])
@@ -306,7 +313,7 @@ def _dot(a, b):
     return (s0 + s1) + (s2 + s3)
 
 
-@nb.njit(error_model="numpy", **_INTERNAL)
+@nb.njit(**_INTERNAL)
 def _component_block(
     first, m, rows, n_rows, cells, weighted, by_root, keys, ids, dens, total
 ):
@@ -336,7 +343,7 @@ def _component_block(
             total[c, a] += _dot(own, by_root[root, c])
 
 
-@nb.njit(error_model="numpy", **_INTERNAL)
+@nb.njit(**_INTERNAL)
 def _cells_rows(
     lo,
     hi,
@@ -441,7 +448,7 @@ def _cells_rows(
                         out[g] += own[g] * d
 
 
-@nb.njit(cache=True)
+@nb.njit(**_OPTIONS)
 def _add_to(total, piece):
     total, piece = total.ravel(), piece.ravel()  # Views, as both are contiguous
     for k in range(total.shape[0]):
@@ -601,7 +608,7 @@ def store_mixture(scores, active, y, first, kind, table, peaks):
                 table[r, k, m] = np.exp(gap) if gap > -np.inf else 0.0
 
 
-@nb.njit(error_model="numpy", **_INTERNAL)
+@nb.njit(**_INTERNAL)
 def _mixture_row(table, peaks, kind, y, weight, w, grad, sums, scores, own):
     """Loss of a sample with the weights ``w`` of its components, one row, or
     one per class when they depend on it, and its gradient added to ``grad``."""

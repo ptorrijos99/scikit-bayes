@@ -12,10 +12,16 @@ that follow NumPy's order of summation.
 import numba as nb
 import numpy as np
 
-from ._runtime import _FLOAT_MAX, _INTERNAL, _Kernel
+from ._runtime import (
+    _FLOAT_MAX,
+    _INLINE,
+    _INTERNAL,
+    _OPTIONS,
+    _Kernel,
+)
 
 
-@nb.njit(cache=True)
+@nb.njit(**_OPTIONS)
 def _pairwise_block(a, lo, n):
     """NumPy's pairwise sum of ``a[lo:lo + n]`` for ``n <= 128``: eight
     partial sums, combined as a tree, then the rest one by one."""
@@ -44,7 +50,7 @@ def _pairwise_block(a, lo, n):
     return res
 
 
-@nb.njit(cache=True)
+@nb.njit(**_OPTIONS)
 def _pairwise_sum(a, lo, n):
     """``np.sum(a[lo:lo + n])`` with the order of NumPy's pairwise summation,
     so that the result is the same to the bit: blocks of up to 128 items,
@@ -83,7 +89,7 @@ def _pairwise_sum(a, lo, n):
     return values[0]
 
 
-@nb.njit(cache=True, inline="always")
+@nb.njit(**_INLINE)
 def _term_sums(base, row, index, class_step, values, n_terms, theta, sums):
     """Sum over the terms of ``values[row + c * n_terms + t] *
     theta[index[base + t] + c * class_step]`` for every class ``c``: up to
@@ -121,7 +127,7 @@ def _term_sums(base, row, index, class_step, values, n_terms, theta, sums):
             c += 1
 
 
-@nb.njit(cache=True, inline="always")
+@nb.njit(**_INLINE)
 def _add_term_gradient(base, row, index, class_step, values, n_terms, d, grad):
     """Transpose of :func:`_term_sums`: adds ``values * d[c]`` to the gradient
     of the weight of every term and class, two classes at once."""
@@ -181,7 +187,7 @@ def _component_terms(i, index, class_step, values, n_terms, theta, intercept, u)
                 u[c, m] += intercept[i, c, m]
 
 
-@nb.njit(cache=True, error_model="numpy", inline="always")
+@nb.njit(**_INLINE)
 def _log_sum_exp(v, work, pairwise):
     """``log(sum(exp(v)))`` as SciPy's ``logsumexp`` computes it (1.15 on):
     the largest entry ``peak``, found ``k`` times, plus ``log(k)`` plus
@@ -245,7 +251,7 @@ def _geometric_pool(i, u, active, share, scores, work):
         scores[c] = 0.0 + _pairwise_sum(work, 0, n_models)
 
 
-@nb.njit(cache=True)
+@nb.njit(**_OPTIONS)
 def _weighted_geometric_scores(
     index, class_step, values, n_terms, theta, intercept, active, n_classes
 ):
@@ -283,7 +289,7 @@ def _weighted_geometric_scores(
     return scores
 
 
-@nb.njit(cache=True)
+@nb.njit(**_OPTIONS)
 def _weighted_arithmetic_scores(
     index,
     class_step,
@@ -321,7 +327,7 @@ def _weighted_arithmetic_scores(
     return scores
 
 
-@nb.njit(error_model="numpy", **_INTERNAL)
+@nb.njit(**_INTERNAL)
 def _single_objective_rows(
     lo, hi, index, class_step, values, n_terms, theta, intercept, active, Y, loss, grad
 ):
@@ -367,7 +373,7 @@ def _single_objective_rows(
 
 
 # Inlined, because the call takes longer than a sample with one component
-@nb.njit(cache=True, inline="always", error_model="numpy")
+@nb.njit(**_INLINE)
 def _pool_derivative(
     i,
     u,
@@ -439,7 +445,7 @@ def _pool_derivative(
                 du[c, m] -= np.exp(u[c, m]) * total
 
 
-@nb.njit(error_model="numpy", **_INTERNAL)
+@nb.njit(**_INTERNAL)
 def _objective_rows(
     lo,
     hi,
@@ -574,7 +580,7 @@ def _weighted_objective(
     return -_pairwise_sum(loss, 0, loss.shape[0]), grad
 
 
-@nb.njit(cache=True, error_model="numpy")
+@nb.njit(**_OPTIONS)
 def _log_softmax(scores):
     """Log-probabilities of the classes from their scores, both of shape
     (n, n_classes). The largest score of a sample is taken from the others
