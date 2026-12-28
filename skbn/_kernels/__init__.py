@@ -10,6 +10,8 @@ cached on disk.
   (:class:`SPnDETables`);
 - :mod:`._counts`: the same scores from one table of counts per pair or triple
   of discrete attributes (:class:`JointCounts`);
+- :mod:`._leave_one_out`: the SPnDEs evaluated on their training data without
+  the sample they evaluate, and the weights learned from them;
 - :mod:`._joins`: the n-joins of AnJE and ALR;
 - :mod:`._weighted`: the scores and gradients of the discriminative weights;
 - :mod:`._conditional`: the conditionals of TAN and KDB
@@ -63,6 +65,12 @@ from ._joins import (
     join_rows,
     join_scores,
 )
+from ._leave_one_out import (
+    TrainingChildren,
+    add_components,
+    leave_one_out_joint,
+    mixture_objective,
+)
 from ._runtime import (
     DISCRETE,
     GAUSSIAN,
@@ -103,6 +111,7 @@ __all__ = [
     "EvaluationInputs",
     "JointCounts",
     "SPnDETables",
+    "TrainingChildren",
     "_Kernel",
     "_categorical_counts",
     "_class_moments",
@@ -119,6 +128,7 @@ __all__ = [
     "_weighted_arithmetic_scores",
     "_weighted_geometric_scores",
     "_weighted_objective",
+    "add_components",
     "component_scores",
     "conditional_mutual_info",
     "conditional_scores",
@@ -142,6 +152,8 @@ __all__ = [
     "joint_component_scores",
     "joint_constants",
     "joint_pooled_scores",
+    "leave_one_out_joint",
+    "mixture_objective",
     "pair_offsets",
     "pooled_scores",
     "triple_offsets",

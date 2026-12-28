@@ -20,6 +20,7 @@ def test_all_estimators():
         "KDB",
         "MDLPDiscretizer",
         "MixedNB",
+        "RuleWeightedAnDE",
         "TAN",
         "WeightedAnDE",
         "WeightedKDB",
@@ -27,4 +28,4 @@ def test_all_estimators():
         "WeightedTAN",
     ]
     classifiers = [name for name, cls in estimators.items() if is_classifier(cls())]
-    assert len(classifiers) == 12  # all but the two discretizers
+    assert len(classifiers) == 13  # all but the two discretizers

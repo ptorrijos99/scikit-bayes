@@ -265,6 +265,11 @@ component then counts the same, so a few components that give a class a
 probability close to zero rule it out. This pool of SPnDEs is not the AnJE of
 Zaidi et al. [4]_, which is described below.
 
+``average="posterior"`` averages the posteriors of the components,
+:math:`P_m(y | \mathbf{x})`, instead of their joints. With the joints, a
+component that gives the sample a high probability counts more than the rest;
+with the posteriors, all of them count the same.
+
 WeightedAnDE
 ------------
 
@@ -342,6 +347,65 @@ averaged, which is what lets each component be fitted across sites.
         modular=True, average="posterior",
     )
     clf.fit(X, y)
+
+RuleWeightedAnDE
+----------------
+
+Other models of the literature also give every SPnDE a weight, but take it
+from a formula on the training data or from the posterior of the weights.
+:class:`skbn.RuleWeightedAnDE` has one parameter for the ``rule`` and another
+for what the mean pools, ``average``, as in AnDE. The published models are
+these combinations:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 22 18 18 42
+
+   * - Model
+     - ``rule``
+     - ``average``
+     - Weight of a component
+   * - MAPLMG [9]_
+     - ``"map"``
+     - ``"joint"``
+     - That of the mixture with maximum posterior probability, with the
+       conditional likelihood and the prior :math:`\prod_m w_m`
+   * - MAPLMD [9]_
+     - ``"map"``
+     - ``"posterior"``
+     - The same, for the mixture of the posteriors
+   * - WAODE [10]_
+     - ``"mutual_info"``
+     - ``"joint"``
+     - Mutual information of the super-parent and the class
+   * - AVWAODE-KL [11]_
+     - ``"kl"``
+     - ``"joint"``
+     - For every value :math:`x_p` of the super-parent, the divergence of
+       :math:`P(y | x_p)` from :math:`P(y)`
+   * - COMP-AODE [12]_
+     - ``"compression"``
+     - ``"posterior"``
+     - How much the component compresses the classes of the training data
+
+They were proposed for ``n_dependence=1`` and discrete attributes. Here every
+rule takes any order, continuous attributes, missing values and
+``sample_weight``, and the estimates are smoothed as in AnDE.
+
+``rule="map"`` evaluates every training sample with the components fitted
+without it, since a component that has seen the sample is too confident
+about it. The model is not fitted again: the sample is discounted from the
+counts and from the Gaussian moments that it touches. The cut-points of the
+super-parents and the pooled variances are those of all the samples.
+
+.. code-block:: python
+
+    from skbn import RuleWeightedAnDE
+
+    clf = RuleWeightedAnDE(rule="map", average="posterior")  # MAPLMD
+    clf = RuleWeightedAnDE(rule="mutual_info")  # WAODE
+    clf.fit(X, y)
+    clf.weight_table()
 
 AnJE and ALR
 ------------
@@ -843,6 +907,14 @@ generative model.
        correct a dependence between children that every SPnDE shares, such
        as a duplicated attribute (factor weights). Factor weights overfit
        small datasets with a weak ``l2_reg``.
+   * - :class:`~skbn.RuleWeightedAnDE`
+     - The SPnDEs of AnDE with one weight per component, or per component and
+       parent value, set by a rule.
+     - AnDE, plus a count of the super-parents (``"mutual_info"``, ``"kl"``)
+       or an evaluation of the training samples (``"map"``,
+       ``"compression"``); ``"map"`` then runs L-BFGS-B.
+     - To compare with the published models, or to weight the components
+       without a penalty to choose.
    * - :class:`~skbn.AnJE` / :class:`~skbn.ALR`
      - Joint distributions of every subset of ``n_join`` attributes given
        the class; ALR adds one weight per n-join, value and class (a convex
@@ -972,6 +1044,11 @@ Computational considerations
 * The cost of an optimization step grows with the number of weights each
   sample touches: one per component with component weights, one per factor
   with factor weights and one per n-join in ALR.
+* ``RuleWeightedAnDE(rule="map")`` keeps 8 bytes per training sample and
+  component (5 with ``average="posterior"``) while it fits the weights,
+  whatever the number of classes: 200 MB for 465,000 samples and 54
+  attributes with one super-parent, and 5.3 GB with two, which make 1,431
+  components. The other rules do not keep anything per sample.
 
 What the models do not handle
 -----------------------------
@@ -1032,3 +1109,15 @@ References
 .. [8] Sahami, M. (1996). Learning limited dependence Bayesian classifiers.
        In Proceedings of the Second International Conference on Knowledge
        Discovery and Data Mining (KDD-96), 335-338.
+
+.. [9] Cerquides, J., & López de Mántaras, R. (2005). Robust Bayesian linear
+       classifier ensembles. In Machine Learning: ECML 2005, 72-83.
+
+.. [10] Jiang, L., & Zhang, H. (2006). Weightily averaged one-dependence
+        estimators. In PRICAI 2006: Trends in Artificial Intelligence, 970-974.
+
+.. [11] Yu, L., Jiang, L., Wang, D., & Zhang, L. (2017). Attribute value
+        weighted average of one-dependence estimators. Entropy, 19(9), 501.
+
+.. [12] Corani, G., & Antonucci, A. (2014). Credal ensembles of classifiers.
+        Computational Statistics & Data Analysis, 71, 818-831.

@@ -197,6 +197,13 @@ class AnDE(_BaseAnDE):
         data; the variances are smoothed with a fraction of the largest one.
         It changes nothing without Gaussian children.
 
+    average : {"joint", "posterior"}, default="joint"
+        What the arithmetic mean pools: the joint probabilities
+        :math:`P_m(y, x)` of the components, as in AnDE, or their posteriors
+        :math:`P_m(y | x)`. Both give the same geometric mean. The mean of the
+        joints gives more weight to the components that find the instance more
+        probable; that of the posteriors gives the same to all.
+
     Attributes
     ----------
     classes_ : ndarray of shape (n_classes,)
@@ -277,6 +284,7 @@ class AnDE(_BaseAnDE):
         "mean": [StrOptions({"arithmetic", "geometric"})],
         "continuous_children": [StrOptions({"gaussian", "discretized"})],
         "continuous_parents": [StrOptions({"density", "probability"})],
+        "average": [StrOptions({"joint", "posterior"})],
     }
 
     def __init__(
@@ -295,6 +303,7 @@ class AnDE(_BaseAnDE):
         mean="arithmetic",
         continuous_children="gaussian",
         continuous_parents="density",
+        average="joint",
     ):
         super().__init__(
             n_dependence,
@@ -312,6 +321,7 @@ class AnDE(_BaseAnDE):
         self.mean = mean
         self.continuous_children = continuous_children
         self.continuous_parents = continuous_parents
+        self.average = average
 
     @_fit_context(prefer_skip_nested_validation=True)
     def fit(self, X, y, sample_weight=None):
@@ -356,11 +366,39 @@ class AnDE(_BaseAnDE):
         """
         check_is_fitted(self, attributes=["classes_", "ensemble_"])
         X = _validate_input(self, X, reset=False)
+        # Models pickled by a version before 1.6 have no such parameter
+        average = getattr(self, "average", "joint")
+        if average == "posterior" and self.mean == "arithmetic":
+            return self._normalize(self._posterior_scores(X))
         if self._uses_joint_counts():
             return self._normalize(self._joint_pooled_scores(X))
         return self._normalize(self._pooled_scores(X, self.mean == "geometric"))
 
+    def _posterior_scores(self, X):
+        """Logarithm of the sum of the posteriors of the components for a
+        validated ``X``, with the Naive Bayes fallback."""
+        n_classes, n_models = len(self.classes_), len(self.ensemble_)
+        out = np.empty((X.shape[0], n_classes))
+        for rows in _row_chunks(X.shape[0], n_classes * n_models):
+            scores, _, active, nb_jll = self._jll_per_model(X[rows])
+            pooled = _weighted_arithmetic_scores(
+                np.zeros(active.size, dtype=np.int32),  # One weight, of 1
+                0,
+                np.zeros(0),
+                1,
+                np.zeros(1),
+                scores,
+                active,
+                n_classes,
+                True,
+            )
+            fallback = ~active.any(axis=1)
+            pooled[fallback] = nb_jll[fallback]
+            out[rows] = pooled
+        return out
+
     def _only_pools_joints(self):
+        # Those of the posteriors are pooled from the same counts
         return self.mean == "arithmetic"
 
 
@@ -879,13 +917,17 @@ class WeightedAnDE(AnDE):
         size = size * (parent_cards if "parents" in dims else 1)
         self._term_offsets = np.cumsum(size.ravel()).reshape(size.shape) - size
 
-        X_parents_disc, punseen = self._encoder.transform(X)
         seen = []
-        for rows in _row_chunks(len(X), size.size):
-            chunk_keys = self._weight_base(X[rows], X_parents_disc[rows], punseen[rows])
-            valid = chunk_keys[chunk_keys >= 0]
-            if len(valid):
-                seen.append(np.unique(valid))
+        for block in _row_chunks(len(X), 8 * X.shape[1]):
+            Xb = X[block]
+            X_parents_disc, punseen = self._encoder.transform(Xb)
+            for rows in _row_chunks(len(Xb), size.size):
+                chunk_keys = self._weight_base(
+                    Xb[rows], X_parents_disc[rows], punseen[rows]
+                )
+                valid = chunk_keys[chunk_keys >= 0]
+                if len(valid):
+                    seen.append(np.unique(valid))
         self._base_keys = (
             np.unique(np.concatenate(seen)) if seen else np.zeros(0, dtype=np.int64)
         )

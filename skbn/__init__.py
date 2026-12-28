@@ -17,6 +17,7 @@ from .discretization import DecisionTreeDiscretizer, MDLPDiscretizer
 from .kdb import KDB, WeightedKDB
 from .mixed_nb import MixedNB, WeightedNB
 from .tan import TAN, WeightedTAN
+from .weight_rules import RuleWeightedAnDE
 
 __all__ = [
     "MixedNB",
@@ -27,6 +28,7 @@ __all__ = [
     "GaussianAnJE",
     "GaussianALR",
     "WeightedAnDE",
+    "RuleWeightedAnDE",
     "TAN",
     "KDB",
     "WeightedTAN",

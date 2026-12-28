@@ -20,8 +20,8 @@ authors:
     given-names: José M.
     affiliation: "Universidad de Castilla-La Mancha"
     orcid: "https://orcid.org/0000-0002-9164-5191"
-version: "1.5.1"
-date-released: "2026-12-22"
+version: "1.6.0"
+date-released: "2026-12-28"
 doi: "10.5281/zenodo.23950884"
 identifiers:
   - type: doi

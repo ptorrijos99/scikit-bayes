@@ -2,14 +2,18 @@
 
 All notable changes to scikit-bayes are listed here. The project follows [semantic versioning](https://semver.org/).
 
-## Unreleased
+## 1.6.0 (2026-12-28)
+
+The predictions of `AnDE` and `WeightedAnDE` with continuous attributes no longer depend on their units, and `AnDE` on discrete attributes trains and predicts faster. `RuleWeightedAnDE` adds five published ways of weighting the components: MAPLMG, MAPLMD, WAODE, AVWAODE-KL and COMP-AODE. The other models are those of 1.5.1.
 
 ### Changed
 
-- `AnDE` and `WeightedAnDE` with Gaussian children divide the probability of the bin of a continuous super-parent by its width. The other attributes of the component add densities, so without the division the weight of each component in the arithmetic mean depended on the units of the data. The predictions no longer depend on them, and change with respect to 1.5.1 when there are continuous attributes. `continuous_parents="probability"` keeps the model of HAODE and the predictions of 1.5.1.
+- `AnDE` and `WeightedAnDE` with Gaussian children divide the probability of the bin of a continuous super-parent by its width. The other attributes of the component add densities, so without the division the weight of each component in the arithmetic mean depended on the units of the data. The predictions no longer depend on them, and change with respect to 1.5.1 when there are continuous attributes. The variances of the Gaussian children are smoothed with a fraction of the variance of each attribute, instead of the largest one. `continuous_parents="probability"` keeps the model of HAODE and the predictions of 1.5.1.
 
 ### Added
 
+- `RuleWeightedAnDE`: AnDE with one weight per component, or per component and parent value, set by a rule on the training data. `rule` is `"map"`, `"mutual_info"`, `"kl"` or `"compression"`, and with `average` it gives MAPLMG and MAPLMD (Cerquides and López de Mántaras, 2005), WAODE (Jiang and Zhang, 2006), AVWAODE-KL (Yu et al., 2017) and COMP-AODE (Corani and Antonucci, 2014). It takes any order, mixed attributes, missing values and `sample_weight`. `rule="map"` evaluates every training sample with the components fitted without it, and keeps 8 bytes per sample and component whatever the number of classes.
+- `average` in `AnDE`: `"joint"` (the default, the model of previous versions) or `"posterior"`, which averages the posteriors of the components instead of their joints.
 - `continuous_parents`, `"density"` (the default) or `"probability"`, in `AnDE` and `WeightedAnDE`.
 - `python -m skbn` also compiles the kernels of `AnDE` on discrete attributes.
 

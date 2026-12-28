@@ -7,7 +7,7 @@ General tests for all estimators in skbn.
 
 from sklearn.utils.estimator_checks import parametrize_with_checks
 
-from skbn import TAN, AnDE, WeightedAnDE, WeightedKDB, WeightedNB
+from skbn import TAN, AnDE, RuleWeightedAnDE, WeightedAnDE, WeightedKDB, WeightedNB
 from skbn.tests._discovery import all_estimators
 
 
@@ -35,6 +35,11 @@ VARIANTS = [
     TAN(strategy="mdlp", continuous_children="discretized"),
     WeightedKDB(k=2, continuous_children="discretized"),
     WeightedNB(weight_level=1),
+    AnDE(average="posterior"),
+    RuleWeightedAnDE(average="posterior"),
+    RuleWeightedAnDE(rule="mutual_info"),
+    RuleWeightedAnDE(rule="kl", mean="geometric"),
+    RuleWeightedAnDE(rule="compression", average="posterior"),
 ]
 
 ESTIMATORS = [_few_iterations(Estimator()) for _, Estimator in all_estimators()]

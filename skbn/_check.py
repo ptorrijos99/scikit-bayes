@@ -61,6 +61,7 @@ def _models(n_jobs):
         GaussianALR,
         GaussianAnJE,
         MixedNB,
+        RuleWeightedAnDE,
         WeightedAnDE,
         WeightedKDB,
         WeightedNB,
@@ -80,6 +81,7 @@ def _models(n_jobs):
             2, continuous_children="discretized", n_jobs=n_jobs
         ),
         "WeightedAnDE()": WeightedAnDE(max_iter=20, n_jobs=n_jobs),
+        "RuleWeightedAnDE()": RuleWeightedAnDE(n_jobs=n_jobs),
         "AnJE()": AnJE(n_jobs=n_jobs),
         "ALR()": ALR(max_iter=20, l2_reg=1.0, n_jobs=n_jobs),
         "GaussianAnJE()": GaussianAnJE(n_jobs=n_jobs),
