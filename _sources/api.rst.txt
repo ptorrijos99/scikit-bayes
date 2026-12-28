@@ -34,6 +34,7 @@ Averaged n-Dependence Estimators and their discriminative weighting.
 
    AnDE
    WeightedAnDE
+   RuleWeightedAnDE
 
 AnJE Family
 -----------

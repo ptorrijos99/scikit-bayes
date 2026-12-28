@@ -34,6 +34,8 @@ categorical and binary attributes.
   :class:`~skbn.GaussianALR`, :class:`~skbn.WeightedTAN` and
   :class:`~skbn.WeightedKDB`: weights learned discriminatively on top of the
   generative models.
+* :class:`~skbn.RuleWeightedAnDE`: AnDE with the component weights of published
+  rules (MAPLMG, MAPLMD, WAODE, AVWAODE-KL and COMP-AODE).
 * :class:`~skbn.MDLPDiscretizer` and :class:`~skbn.DecisionTreeDiscretizer`:
   supervised discretization of continuous attributes.
 

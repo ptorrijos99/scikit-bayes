@@ -1,0 +1,56 @@
+﻿RuleWeightedAnDE
+===================================
+
+.. currentmodule:: skbn
+
+.. autoclass:: RuleWeightedAnDE
+
+   
+
+   
+   .. rubric:: Methods
+
+   .. autosummary::
+   
+      
+      
+        ~RuleWeightedAnDE.fit
+      
+      
+        ~RuleWeightedAnDE.get_metadata_routing
+      
+      
+        ~RuleWeightedAnDE.get_params
+      
+      
+        ~RuleWeightedAnDE.predict
+      
+      
+        ~RuleWeightedAnDE.predict_log_proba
+      
+      
+        ~RuleWeightedAnDE.predict_proba
+      
+      
+        ~RuleWeightedAnDE.score
+      
+      
+        ~RuleWeightedAnDE.set_fit_request
+      
+      
+        ~RuleWeightedAnDE.set_params
+      
+      
+        ~RuleWeightedAnDE.set_score_request
+      
+      
+        ~RuleWeightedAnDE.weight_table
+      
+   
+   
+
+.. include:: skbn.RuleWeightedAnDE.examples
+
+.. raw:: html
+
+    <div style='clear:both'></div>
